@@ -1,16 +1,11 @@
-# ERD 초안 - 아파트 로봇 정보 공유 플랫폼
-
-> 기준: robot.md(로봇 6종 정의서) + SD.md(SD-01~06) + 앞서 만든 ERD 초안. 엔티티 이름은 CD와 아직 맞추지 않았다(추후 조정).
-> 컬럼 설명의 `개인정보`는 접근 권한·보관/삭제 정책 대상이다.
+# ERD v3.0 최종본 - 아파트 AI 컴패니언 로봇 통합 플랫폼
 
 ## 1. 범위와 가정
-- robot.md에는 로봇 6종이 있고, 세대 안 컴패니언 로봇은 ROBOT_TYPE의 한 종류로 넣었다(SD의 '세대 컴패니언·월패드').
-- 로봇 수 표기: 공용 6종 + 세대 컴패니언 1종(ROBOT_TYPE 값 7개). 발표에서 "7개"로 셀지 "6개 + 컴패니언"으로 셀지는 팀에서 아직 정하지 않았다(문서에서는 "6종 + 컴패니언"으로 통일).
-- ROBOT은 공통 테이블, 종류별 전용 데이터는 별도 테이블(ESCORT, PARCEL, PARKING_SPOT, EV_CHARGE 등)로 분리했다.
-- 이번 초안에서 새로 추가한 엔티티: ACCESS_APPROVAL, ACCESS_LOG, EXTERNAL_SYSTEM, NOTIFICATION, ESCORT, VISIT_RESERVATION, AREA_CONTROL, PARKING_SPOT, PARKING_VIOLATION, EV_CHARGE.
-- 로봇 내부 센서·모터 정보는 넣지 않았다. 위치·배터리·상태만 플랫폼에 보고되는 값으로 둔다.
-- v2.1 보정: nullable FK(값이 없을 수 있는 FK)는 mermaid 관계선도 "0 또는 1" 표기(`|o--o{`)로 맞췄고, COMPLAINT.robot_id·admin_id를 nullable로 바꿨다(접수 직후엔 담당자가 없고, 직원이 직접 입력한 민원은 접수 로봇이 없을 수 있음).
-- ERD.png는 아래 5개 묶음으로 그린다: 단지·세대·사람 / 방문·출입 / 로봇·작업 / 행정·대화 / 주차·택배. 새로 추가한 엔티티 10개는 주황색.
+- 공용 로봇 6종 + 세대 컴패니언으로 통일한다. ROBOT_TYPE은 7개 종류를 표현하며 ROBOT은 개별 로봇을 표현한다.
+- 기존 28개 엔티티를 유지한다. 월패드는 세대 컴패니언의 대체 접점으로 별도 엔티티를 만들지 않는다.
+- 로봇 내부 센서·모터 설계는 제외한다. 중앙 플랫폼을 통한 정보 교환을 대상으로 한다.
+- 출입문·엘리베이터·충전기는 연동 가능한 환경을 가정하되 실제 연동은 검증되지 않았다.
+- nullable FK는 선택적 관계로 표현한다. 추가 컬럼 및 상태값은 채택된 기능을 표현하기 위한 ERD 설계 결정이며 CD·SRS 담당자와 교차 검토한다.
 
 ## 2. ERD
 
@@ -34,7 +29,7 @@ erDiagram
     AREA ||--o{ ROBOT : "담당"
     HOUSEHOLD |o--o{ ROBOT : "세대 컴패니언"
     AREA ||--o{ AREA_CONTROL : "통제"
-    ROBOT ||--o{ TASK : "수행"
+    ROBOT |o--o{ TASK : "수행"
     ADMIN |o--o{ TASK : "지시"
     COMPLAINT |o--o{ TASK : "유발"
     EVENT |o--o{ TASK : "유발"
@@ -45,7 +40,7 @@ erDiagram
     ROBOT ||--o{ MESSAGE : "수신"
     TASK |o--o{ MESSAGE : "관련"
     HOUSEHOLD ||--o{ NOTIFICATION : "수신"
-    ROBOT ||--o{ NOTIFICATION : "전달"
+    ROBOT |o--o{ NOTIFICATION : "전달"
     EVENT |o--o{ NOTIFICATION : "원인"
     ROBOT ||--o{ CONVERSATION : "대화"
     RESIDENT |o--o{ CONVERSATION : "대화"
@@ -65,7 +60,11 @@ erDiagram
     ROBOT ||--o{ EV_CHARGE : "지원"
     HOUSEHOLD ||--o{ PARCEL : "수령"
     ROBOT |o--o{ PARCEL : "운반"
-    TASK |o--o{ PARCEL : "작업"
+    TASK |o--o{ PARCEL : "최근 작업"
+    PARCEL |o--o{ TASK : "배송 이력"
+    TASK |o--o{ ACCESS_LOG : "외부 요청"
+    RESIDENT |o--o{ NOTIFICATION : "확인자"
+    RESIDENT |o--o{ COMPLAINT : "제출자"
     COMPLEX {
         int complex_id PK
         string name
@@ -84,7 +83,7 @@ erDiagram
         int household_id FK
         string name "개인정보"
         string phone "개인정보"
-        string voice_profile "개인정보"
+        string voice_profile "nullable; 개인정보, 인증 기술 미정"
         bool can_approve "출입 승인권"
     }
     CONSENT {
@@ -98,7 +97,7 @@ erDiagram
         int visitor_id PK
         string name "개인정보"
         string phone "개인정보"
-        string face_voice_ref "개인정보 목적 달성 후 삭제"
+        string face_voice_ref "nullable; 개인정보, 목적 달성 후 삭제"
         datetime delete_after
     }
     VISIT_RESERVATION {
@@ -120,10 +119,11 @@ erDiagram
     ACCESS_APPROVAL {
         int approval_id PK
         int visit_id FK
-        int resident_id FK "승인자"
-        string result "승인/거절/미응답/검증실패"
+        int resident_id FK "승인 요청 대상 입주민"
+        string result "대기/승인/거절/미응답/검증실패"
         datetime requested_at
         datetime expires_at "유효 시간"
+        datetime decided_at "nullable; 응답 시각"
     }
     EXTERNAL_SYSTEM {
         int system_id PK
@@ -135,10 +135,12 @@ erDiagram
         int log_id PK
         int approval_id FK "nullable"
         int system_id FK
-        string request_type "문 개방/엘리베이터 호출"
-        bool accepted "요청 접수"
-        bool succeeded "실제 성공"
+        string request_type "문 개방/엘리베이터 호출/충전 요청"
+        bool accepted "nullable; 미확인 NULL"
+        bool succeeded "nullable; 미확인 NULL"
         datetime logged_at
+        int task_id FK "nullable; 엘리베이터 등 작업 연결"
+        string result_detail "nullable; 실패 또는 미확인 사유"
     }
     ROBOT_TYPE {
         int type_id PK
@@ -161,7 +163,7 @@ erDiagram
         int robot_id PK
         int type_id FK
         int area_id FK "담당 구역"
-        int household_id FK "컴패니언만 nullable"
+        int household_id FK "nullable; 공용 로봇은 NULL, 컴패니언은 세대 필수"
         string status "대기/작업중/충전/오류/오프라인"
         int battery
         string location
@@ -170,19 +172,22 @@ erDiagram
     ADMIN {
         int admin_id PK
         string name
-        string role "직원/안전담당"
+        string role "직원/안전담당/시스템관리자"
     }
     TASK {
         int task_id PK
-        int robot_id FK
+        int robot_id FK "nullable; 배정 전 요청"
         int admin_id FK "nullable"
         int complaint_id FK "nullable"
         int event_id FK "nullable"
         int area_id FK
         string task_type "청소/동행/배송/순찰/충전"
-        string state "요청/수락/진행/완료/중단/거절"
+        string state "요청/수락/진행/완료/중단/거절/실패"
         datetime created_at
-        datetime done_at
+        datetime done_at "nullable; 종료 시각"
+        datetime started_at "nullable; 시작 시각"
+        string result_detail "nullable; 결과·중단·실패 사유"
+        int parcel_id FK "nullable; 배송 및 재배송 대상"
     }
     EVENT {
         int event_id PK
@@ -204,13 +209,15 @@ erDiagram
     NOTIFICATION {
         int notification_id PK
         int household_id FK
-        int via_robot_id FK "컴패니언/월패드"
+        int via_robot_id FK "nullable; 월패드 또는 접점 미확인"
         int source_event_id FK "nullable"
         string category "방문객/차량/택배/안전"
         string content
         datetime sent_at
         bool confirmed "알림 확인"
-        datetime confirmed_at
+        datetime confirmed_at "nullable; 확인 시각"
+        string delivery_state "대기/전달/실패"
+        int confirmed_by FK "nullable; 확인 입주민"
     }
     CONVERSATION {
         int conv_id PK
@@ -227,9 +234,13 @@ erDiagram
         int admin_id FK "담당 nullable"
         int event_id FK "nullable 제보"
         string category
-        string content
+        string content "개인정보 포함 가능"
         string state "접수/배정/처리중/완료"
         datetime received_at
+        int resident_id FK "nullable; 제출 입주민"
+        datetime assigned_at "nullable; 배정 시각"
+        datetime completed_at "nullable; 완료 시각"
+        string result_detail "nullable; 처리 결과"
     }
     NOTICE {
         int notice_id PK
@@ -244,16 +255,16 @@ erDiagram
         int task_id FK
         string pickup_location "개인정보 위치"
         string destination_building
-        string state "요청/배정/동행중/완료/이상"
-        datetime started_at
-        datetime ended_at
+        string state "요청/배정/동행중/완료/이상/중단/거절/실패"
+        datetime started_at "nullable"
+        datetime ended_at "nullable"
     }
     VEHICLE {
         int vehicle_id PK
         int household_id FK "방문 차량은 nullable"
         string plate_no "개인정보"
         bool is_visitor
-        datetime record_until "방문 차량 보관 기한"
+        datetime record_until "nullable; 방문 차량 보관 기한"
     }
     PARKING_SPOT {
         int spot_id PK
@@ -269,23 +280,24 @@ erDiagram
         int spot_id FK "nullable"
         string type "이중주차 등"
         bool resolved "차량 이동 확인"
+        datetime resolved_at "nullable; 실제 이동 확인 시각"
     }
     EV_CHARGE {
         int charge_id PK
         int vehicle_id FK
         int robot_id FK
-        string state "요청/연결/충전중/완료"
+        string state "요청/연결/충전중/완료/실패/중단"
         datetime requested_at
     }
     PARCEL {
         int parcel_id PK
         int household_id FK
         int robot_id FK "nullable"
-        int task_id FK "nullable"
+        int task_id FK "nullable; 현재 또는 최근 배송 작업"
         string state "요청/운반중/도착/수령/부재/보관/실패"
-        string storage_place
-        datetime arrived_at
-        datetime received_at
+        string storage_place "nullable; 지정 보관 장소"
+        datetime arrived_at "nullable"
+        datetime received_at "nullable"
     }
 ```
 
@@ -315,8 +327,9 @@ erDiagram
 | household_id | int | FK |  |
 | name | string |  | 개인정보 |
 | phone | string |  | 개인정보 |
-| voice_profile | string |  | 개인정보 |
+| voice_profile | string |  | nullable; 개인정보, 인증 기술 미정 |
 | can_approve | bool |  | 출입 승인권 |
+
 
 ### CONSENT (개인정보 동의)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -333,8 +346,9 @@ erDiagram
 | visitor_id | int | PK |  |
 | name | string |  | 개인정보 |
 | phone | string |  | 개인정보 |
-| face_voice_ref | string |  | 개인정보 목적 달성 후 삭제 |
+| face_voice_ref | string |  | nullable; 개인정보, 목적 달성 후 삭제 |
 | delete_after | datetime |  |  |
+
 
 ### VISIT_RESERVATION (사전 방문 예약)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -361,10 +375,12 @@ erDiagram
 |---|---|---|---|
 | approval_id | int | PK |  |
 | visit_id | int | FK |  |
-| resident_id | int | FK | 승인자 |
-| result | string |  | 승인/거절/미응답/검증실패 |
+| resident_id | int | FK | 승인 요청 대상 입주민 |
+| result | string |  | 대기/승인/거절/미응답/검증실패 |
 | requested_at | datetime |  |  |
 | expires_at | datetime |  | 유효 시간 |
+| decided_at | datetime |  | nullable; 응답 시각 |
+
 
 ### EXTERNAL_SYSTEM (외부 시스템)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -380,10 +396,13 @@ erDiagram
 | log_id | int | PK |  |
 | approval_id | int | FK | nullable |
 | system_id | int | FK |  |
-| request_type | string |  | 문 개방/엘리베이터 호출 |
-| accepted | bool |  | 요청 접수 |
-| succeeded | bool |  | 실제 성공 |
+| request_type | string |  | 문 개방/엘리베이터 호출/충전 요청 |
+| accepted | bool |  | nullable; 미확인 NULL |
+| succeeded | bool |  | nullable; 미확인 NULL |
 | logged_at | datetime |  |  |
+| task_id | int | FK | nullable; 엘리베이터 등 작업 연결 |
+| result_detail | string |  | nullable; 실패 또는 미확인 사유 |
+
 
 ### ROBOT_TYPE (로봇 종류)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -414,32 +433,38 @@ erDiagram
 | robot_id | int | PK |  |
 | type_id | int | FK |  |
 | area_id | int | FK | 담당 구역 |
-| household_id | int | FK | 컴패니언만 nullable |
+| household_id | int | FK | nullable; 공용 로봇은 NULL, 컴패니언은 세대 필수 |
 | status | string |  | 대기/작업중/충전/오류/오프라인 |
 | battery | int |  |  |
 | location | string |  |  |
 | updated_at | datetime |  |  |
+
 
 ### ADMIN (관리사무소·보안 담당)
 | 컬럼 | 타입 | 키 | 설명 |
 |---|---|---|---|
 | admin_id | int | PK |  |
 | name | string |  |  |
-| role | string |  | 직원/안전담당 |
+| role | string |  | 직원/안전담당/시스템관리자 |
+
 
 ### TASK (작업)
 | 컬럼 | 타입 | 키 | 설명 |
 |---|---|---|---|
 | task_id | int | PK |  |
-| robot_id | int | FK |  |
+| robot_id | int | FK | nullable; 배정 전 요청 |
 | admin_id | int | FK | nullable |
 | complaint_id | int | FK | nullable |
 | event_id | int | FK | nullable |
 | area_id | int | FK |  |
 | task_type | string |  | 청소/동행/배송/순찰/충전 |
-| state | string |  | 요청/수락/진행/완료/중단/거절 |
+| state | string |  | 요청/수락/진행/완료/중단/거절/실패 |
 | created_at | datetime |  |  |
-| done_at | datetime |  |  |
+| done_at | datetime |  | nullable; 종료 시각 |
+| started_at | datetime |  | nullable; 시작 시각 |
+| result_detail | string |  | nullable; 결과·중단·실패 사유 |
+| parcel_id | int | FK | nullable; 배송 및 재배송 대상 |
+
 
 ### EVENT (이벤트)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -467,13 +492,16 @@ erDiagram
 |---|---|---|---|
 | notification_id | int | PK |  |
 | household_id | int | FK |  |
-| via_robot_id | int | FK | 컴패니언/월패드 |
+| via_robot_id | int | FK | nullable; 월패드 또는 접점 미확인 |
 | source_event_id | int | FK | nullable |
 | category | string |  | 방문객/차량/택배/안전 |
 | content | string |  |  |
 | sent_at | datetime |  |  |
 | confirmed | bool |  | 알림 확인 |
-| confirmed_at | datetime |  |  |
+| confirmed_at | datetime |  | nullable; 확인 시각 |
+| delivery_state | string |  | 대기/전달/실패 |
+| confirmed_by | int | FK | nullable; 확인 입주민 |
+
 
 ### CONVERSATION (대화 기록)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -494,9 +522,14 @@ erDiagram
 | admin_id | int | FK | nullable 담당(접수 직후엔 미배정) |
 | event_id | int | FK | nullable 제보 |
 | category | string |  |  |
-| content | string |  |  |
+| content | string |  | 개인정보 포함 가능 |
 | state | string |  | 접수/배정/처리중/완료 |
 | received_at | datetime |  |  |
+| resident_id | int | FK | nullable; 제출 입주민 |
+| assigned_at | datetime |  | nullable; 배정 시각 |
+| completed_at | datetime |  | nullable; 완료 시각 |
+| result_detail | string |  | nullable; 처리 결과 |
+
 
 ### NOTICE (공지)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -515,9 +548,10 @@ erDiagram
 | task_id | int | FK |  |
 | pickup_location | string |  | 개인정보 위치 |
 | destination_building | string |  |  |
-| state | string |  | 요청/배정/동행중/완료/이상 |
-| started_at | datetime |  |  |
-| ended_at | datetime |  |  |
+| state | string |  | 요청/배정/동행중/완료/이상/중단/거절/실패 |
+| started_at | datetime |  | nullable |
+| ended_at | datetime |  | nullable |
+
 
 ### VEHICLE (차량)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -526,7 +560,8 @@ erDiagram
 | household_id | int | FK | 방문 차량은 nullable |
 | plate_no | string |  | 개인정보 |
 | is_visitor | bool |  |  |
-| record_until | datetime |  | 방문 차량 보관 기한 |
+| record_until | datetime |  | nullable; 방문 차량 보관 기한 |
+
 
 ### PARKING_SPOT (주차면)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -546,6 +581,8 @@ erDiagram
 | spot_id | int | FK | nullable |
 | type | string |  | 이중주차 등 |
 | resolved | bool |  | 차량 이동 확인 |
+| resolved_at | datetime |  | nullable; 실제 이동 확인 시각 |
+
 
 ### EV_CHARGE (전기차 충전)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -553,8 +590,9 @@ erDiagram
 | charge_id | int | PK |  |
 | vehicle_id | int | FK |  |
 | robot_id | int | FK |  |
-| state | string |  | 요청/연결/충전중/완료 |
+| state | string |  | 요청/연결/충전중/완료/실패/중단 |
 | requested_at | datetime |  |  |
+
 
 ### PARCEL (택배)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -562,11 +600,12 @@ erDiagram
 | parcel_id | int | PK |  |
 | household_id | int | FK |  |
 | robot_id | int | FK | nullable |
-| task_id | int | FK | nullable |
+| task_id | int | FK | nullable; 현재 또는 최근 배송 작업 |
 | state | string |  | 요청/운반중/도착/수령/부재/보관/실패 |
-| storage_place | string |  |  |
-| arrived_at | datetime |  |  |
-| received_at | datetime |  |  |
+| storage_place | string |  | nullable; 지정 보관 장소 |
+| arrived_at | datetime |  | nullable |
+| received_at | datetime |  | nullable |
+
 
 ## 4. 요구 ↔ 엔티티 대응 (robot.md · SD 기준)
 | 출처 | 플랫폼 입·출력 | 엔티티 |
@@ -580,25 +619,26 @@ erDiagram
 | SD 공통 | 세대 알림, 알림 확인 ≠ 조치 완료 | NOTIFICATION(confirmed), PARKING_VIOLATION(resolved) |
 
 ## 5. 개인정보 컬럼과 보관 정책 메모
-| 컬럼 | 정책 후보 |
+| 컬럼 | 정책 |
 |---|---|
 | RESIDENT.name/phone/voice_profile | 동의 기반 수집, 접근 권한 제한 |
 | VISITOR.face_voice_ref | 방문 목적 달성 즉시 삭제(delete_after) |
 | CONVERSATION.content | 보관 기한(delete_after) 후 삭제 |
-| VEHICLE.plate_no | 해당 세대·관리자만 열람, 방문 차량은 record_until 이후 삭제 |
+| VEHICLE.plate_no | 해당 세대·권한 있는 관리자만 열람, 방문 차량은 record_until 이후 삭제 |
 | ESCORT.pickup_location | 동행 종료 후 최소 기간만 보관 |
 | PARCEL | 내용물 정보는 수집하지 않음 |
 
-## 6. 열린 질문 (팀 확인 필요)
-- 로봇을 Robot 부모/자식 클래스로 할지, ROBOT.type으로 할지(CD와 일치 필요).
-- 본인 확인 방식(민원 접수), 호출 수단, 동행 종료 지점은 SD에서도 미정.
-- 엘리베이터 연동이 불가능하면 EXTERNAL_SYSTEM·ACCESS_LOG를 EVENT로 단순화.
-- 방문객 얼굴·음성은 원본 저장 대신 참조값/삭제 시각만 둘지.
-- 월패드를 컴패니언과 같은 접점(ROBOT type=컴패니언)으로 볼지, 별도 엔티티로 둘지(SD에서는 "세대 컴패니언·월패드" 하나의 접점).
-- 민원 처리 시간을 재려면 COMPLAINT에 배정·완료 시각 컬럼이 필요하다(현재는 received_at만 있음). BRD 기대효과의 측정 지표를 정할 때 같이 결정.
-- SD에는 아직 없지만 robot.md에는 있는 흐름(사전 방문 예약, 빈자리 안내, 전기차 충전)을 ERD가 먼저 담고 있다. SD 반영 여부는 권주용 확인 필요.
+## 6. 데이터 무결성 및 운영 규칙
+- TASK는 배정 전 robot_id가 NULL일 수 있다. 수락·진행 시 로봇이 필요하며 종료 시각과 결과를 기록한다. 재배송은 같은 PARCEL을 참조하는 새 TASK로 생성한다. PARCEL.task_id는 최근 작업이며 두 참조는 일치해야 한다.
+- ACCESS_APPROVAL.resident_id는 요청 대상이며 승인 응답은 해당 세대의 승인 권한을 검증한다. 승인·유효시간 검증 후에만 문 개방 요청을 생성한다. ACCESS_LOG.approval_id는 문 개방 시 필수, 기타 요청은 선택이다. 미확인 결과는 NULL이며 성공으로 간주하지 않는다.
+- NOTIFICATION은 세대 단위이며 확인 입주민은 해당 세대 권한을 가져야 한다. 확인은 차량 이동·수령·문 개방 완료를 의미하지 않는다. 월패드 전달 시 via_robot_id는 NULL일 수 있다.
+- COMPLAINT는 접수번호로 complaint_id를 사용한다. 개인 제출자 또는 권한 세대 범위에서 조회한다. 배정·완료 시각은 실제 해당 상태가 발생한 경우 기록한다.
+- 로봇 상태는 마지막 갱신 시각 기준으로 관리하며 단절 중에는 결과를 추정하지 않는다. 복구 후 오류 및 결과를 반영한다.
+- 동행은 지정 만남 장소부터 거주 동 공동현관까지이며 세대 내부 진입은 제외한다.
+- 개인정보는 최소 수집하고 목적 달성·보관 기한에 따라 삭제한다. 세대 주소·부재 정보, 민원·알림·이벤트·메시지 내용에도 접근 제한을 적용한다.
+- 인증 계정·자격증명, 통신 재시도 큐 및 전체 상태 변경 이력은 구현 설계 단계의 범위이며 현재 ERD는 업무 데이터 중심이다.
+
 ## 7. 관련 파일
-- ERD.png: 28개 엔티티 전체 그림(5개 묶음, 신규 10개 주황색)
-- ERD_요약.png: 발표용 요약 ERD(핵심 엔티티만)
-- ERD_엘리베이터불가_대안.md: 엘리베이터·출입 시스템 연동이 불가능할 때의 단순화 안(제안, 팀 미확정)
-- 팀_용어_맞추기표.md: SD·ERD·CD 이름 대응표
+- ERD.png: 전체 28개 엔티티 및 관계
+- ERD_요약.png: 발표용 핵심 13개 엔티티
+- 팀_용어_맞추기표.md: 공통 명칭·상태값·교차 검토 사항
