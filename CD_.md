@@ -1,10 +1,12 @@
 # CD — 아파트 AI 컴패니언 로봇 통합 플랫폼
 
-클래스 다이어그램 최종 작성본 · 2026-12-01
+클래스 다이어그램 SRS v0.2 반영본 · 2026-12-01  
 
 ## 1. 설계 목적과 범위
 
 공용 로봇 6종과 세대 AI 컴패니언이 중앙 플랫폼을 통해 정보를 공유하고 협업하는 구조를 속성·메서드·연관·운영 제약으로 정의한다. 정보 클래스의 데이터 구조와 각 객체가 수행하는 행동, 권한 및 완료 기준을 명시한다.
+
+요구사항 번호와 기능 범위는 SRS v0.2를, 기존 클래스·상태 명칭은 팀 용어·이름 맞추기표 v3.0을 따른다.
 
 설계 대상은 플랫폼과 로봇 간 정보 교환이다. 실제 장비 구현·성능 시험은 설계 범위에 포함하지 않으며 DBMS·API 규격·통신 프로토콜·AI 모델·인증 기술은 선정하지 않는다. 출입문·엘리베이터·충전기는 **연동 가능한 환경을 설계상 가정하고 실패·미확인도 설계**한다. 로봇 내부 센서·모터·주행 제어, 직접 결제·견인·과태료·시설 수리·최종 행정 판단은 범위 밖이다. 공용 로봇의 세대 내부 진입도 제외한다.
 
@@ -15,15 +17,15 @@
 | 명칭·구성 | 아파트 AI 컴패니언 로봇 통합 플랫폼 / 공용 로봇 6종 + 세대 AI 컴패니언 |
 | 로봇 모델 | 개별 장비는 ROBOT, 종류는 ROBOT_TYPE; 종류별 자식 클래스 추가 없음 |
 | 종류 값 | 컴패니언 / 행정 / 순찰 / 로비 / 청소 / 주차 / 택배 |
-| 정보 클래스 | 기존 28개 엔티티 유지, 새 영속 엔티티 추가 없음 |
+| 정보 클래스 | 기준 모델은 28개 엔티티다. SRS v0.2에 필요한 논리 데이터 보완안은 4절에서 별도로 표시한다 |
 | 조정 클래스 | Platform과 RobotChannel·ExternalSystemChannel 유지; 저장 엔티티가 아닌 책임·통신 인터페이스 |
-| 세대 접점 | 컴패니언은 음성·텍스트 요청·응답과 알림 접점, 월패드는 동일 역할의 대체 인터페이스 |
+| 세대 접점 | 컴패니언은 FR-107-1~13을 수행한다. 월패드는 세대 알림·승인·응답의 대체 접점이다 |
 | 월패드 데이터 | 별도 클래스·엔티티 없음; NOTIFICATION.via_robot_id=NULL 가능, 전달 여부는 delivery_state로 판단 |
 | 배정·협업 | 종류·담당 구역·현재 상태·가용성을 확인해 배정, 로봇 간 요청은 플랫폼 경유 |
 | 위험 | 일반적이고 처리 가능한 오염만 청소 배정; 위험·판단불가는 담당자에게 전달 |
 | 출입 | 권한 있는 입주민의 명시적·유효한 승인 후 요청; 접수·실제 개방·미확인 구분 |
 | 주차·충전 | 이동 완료는 로봇 재확인 또는 직원 확인; 충전은 위치·요청·상태 안내만 지원 |
-| 택배 | 수령인 확인과 로봇 보고로 수령 완료; 부재 시 지정 장소 보관, 재배송은 같은 택배의 새 작업 |
+| 택배 | 수령인 확인과 로봇 보고로 수령 완료; 부재 시 플랫폼을 통한 문 앞 보관 요청과 실제 보관 결과 구분, 재배송은 같은 택배의 새 작업 |
 | 상태·기록 | TASK 실패, 승인 대기, 알림 전달 상태, 민원·작업 결과 및 시각을 ERD와 동일하게 사용 |
 
 ### 표기와 관계 해석
@@ -32,17 +34,17 @@
 - `1`·`0..1`·`0..*`는 각 관계 끝 객체의 개수다. 그림의 연결선에는 FK 속성명을 표시하고 Mermaid에는 관계 설명을 함께 적었다. 두 형식의 클래스·속성·관계 의미는 같다.
 - `String?`, `int?`, `Boolean?`, `DateTime?`의 `?`는 NULL 허용 표시다. 특정 구현 언어의 자료형을 선택한 것은 아니다.
 - `CommandResult`·`AssignmentResult`·`DeliveryReceipt`·`ComplaintStatus`·`ActorContext`·`HomeEndpoint`는 아래에서 정의하는 논리 입력·결과형이다. 저장 엔티티·추가 컬럼·선정된 API 규격이 아니다. `List`는 목록이며 메서드의 시간·evidence 등은 입력 문맥이다.
-- 속성이 없는 상자는 다른 영역에 정의된 동일 클래스의 참조다. 각 정보 클래스의 전체 속성은 한 영역에만 상세 정의한다.
+- 기준 그림에서 속성이 없는 상자는 다른 영역에 정의된 동일 클래스의 참조다. 보완 그림의 «보완안» 표시는 4절의 논리 데이터를 가리킨다. 각 정보 클래스의 전체 속성은 한 영역에만 상세 정의한다.
 - 54개 FK 연관은 **해당 FK를 보유한 클래스의 영역에서 한 번씩** 표현한다. TASK↔PARCEL, 발신↔수신처럼 같은 두 클래스의 다른 FK도 별도 선으로 구분한다.
 - 필수 조건은 관계선만으로 표현되지 않을 수 있다. 컴패니언 세대 연결·문 개방 승인·작업 수락 시 로봇 필수는 아래 운영 규칙을 함께 따른다.
 
 ## 3. 영역별 클래스 다이어그램
 
-클래스를 6개 기능 영역으로 구분했다. 그림은 정보 연관과 객체 협력 패널로 나누며, 반복된 상자는 동일 클래스다. 실선은 FK 연관, 점선은 메서드 호출·입력 사용·생성 의존이다. Mermaid에는 두 패널의 관계를 하나의 클래스 모델로 표현한다.
+기존 6개 기능 영역의 그림은 정보 연관과 객체 협력을 보여 준다. CD-02와 CD-03D에는 보완안의 책임을 설명하는 그림을 함께 둔다. 반복된 상자는 동일 클래스다. 실선은 FK 연관, 점선은 메서드 호출·입력 사용·생성 의존이다. 각 PNG와 Mermaid 원문은 같은 클래스와 관계를 표시한다.
 
 ### CD-01. 단지·세대·사람과 플랫폼
 
-![CD-01. 단지·세대·사람과 플랫폼]
+![CD-01. 단지·세대·사람과 플랫폼](cd_images/CD_01.png)
 
 입주민·방문객·직원·시스템 관리자의 권한은 Platform에서 대상과 행위별로 검증한다. ADMIN.role은 직원/안전담당/시스템관리자다. 인증에 등록 사용자 정보를 이용하지만 인증 기술·자격증명 저장 방식은 선정하지 않는다. Platform은 AI·등록·관제·배정·알림을 조정한다. 데이터 조회는 queryComplaint·getRobotStatus처럼 목적별 메서드로 표현하며 포괄적인 manageData 메서드는 사용하지 않는다. 두 통신 인터페이스는 논리 송수신 경계다. 서버는 실행 환경이고 관리사무소는 운영 주체이며 별도 영속 클래스·하드웨어 제품을 추가하지 않는다.
 
@@ -85,7 +87,7 @@ classDiagram
         -DateTime updated_at
         +updateConsent(agreed) CommandResult
     }
-    class ADMIN["관리사무소·운영 담당 ADMIN"] {
+    class ADMIN["관리사무소·보안 담당 ADMIN"] {
         -int admin_id
         -String name
         -String role
@@ -138,7 +140,7 @@ classDiagram
 
 ### CD-02. 로봇·구역·작업과 협업
 
-![CD-02. 로봇·구역·작업과 협업]
+![CD-02. 로봇·구역·작업과 협업](cd_images/CD_02.png)
 
 TASK.robot_id는 배정 전 NULL이다. 로봇을 배정해도 TASK.state에 존재하지 않는 ‘배정’ 값을 만들지 않는다. 수락·진행에는 로봇 연결이 필요하다. started_at과 done_at, result_detail로 실행·종료 결과를 기록하며 실패 상태를 포함한다. TASK.parcel_id는 배송·재배송 대상이다. 메시지는 중앙 플랫폼을 경유한다. ROBOT.household_id는 공용 로봇일 때 NULL이며 컴패니언일 때 해당 세대가 필수다.
 
@@ -220,7 +222,7 @@ classDiagram
         -DateTime sent_at
         +sendViaPlatform() DeliveryReceipt
     }
-    class ADMIN["관리사무소·운영 담당 ADMIN"]
+    class ADMIN["관리사무소·보안 담당 ADMIN"]
     class COMPLAINT["민원 COMPLAINT"]
     class COMPLEX["단지 COMPLEX"]
     class HOUSEHOLD["세대 HOUSEHOLD"]
@@ -254,9 +256,39 @@ classDiagram
 
 </details>
 
+**CD-02 보완 · 공통 오류 처리**
+
+![CD-02 보완 · 공통 오류 처리](cd_images/CD_02_EX.png)
+
+<details>
+<summary>Mermaid 원문</summary>
+
+```mermaid
+classDiagram
+    direction TB
+    class Platform["중앙 통합 플랫폼 Platform"]
+    class ROBOT["로봇 ROBOT"]
+    class EXTERNAL_SYSTEM["외부 시스템 EXTERNAL_SYSTEM"]
+    class TASK["작업 TASK"]
+    class ErrorContext["공통 오류 기록"] {
+        <<보완안>>
+        -발생시각
+        -대상
+        -오류유형
+        -처리상태
+        -처리결과
+    }
+    ROBOT ..> Platform : 로봇 오류 보고
+    EXTERNAL_SYSTEM ..> Platform : 연동 실패 보고
+    Platform ..> ErrorContext : 기록 및 정책에 따른 재시도와 실패 처리
+    Platform ..> TASK : 위험 작업 중지 또는 안전 대기
+```
+
+</details>
+
 ### CD-03A. 민원·대화·공지
 
-![CD-03A. 민원·대화·공지]
+![CD-03A. 민원·대화·공지](cd_images/CD_03A.png)
 
 COMPLAINT.resident_id로 제출 입주민을, admin_id로 담당 직원을 구분한다. robot_id·event_id는 선택 참조이므로 직원 직접 입력과 로봇 제보를 함께 표현한다. assigned_at·completed_at·result_detail은 실제 배정·완료 시점과 결과를 기록한다. 본인 또는 권한이 확인된 세대의 민원만 조회한다. 음성·텍스트 문의는 CONVERSATION 및 플랫폼 AI 지원으로 처리하고 최종 행정 판단은 직원이 한다.
 
@@ -303,7 +335,7 @@ classDiagram
         +publish() CommandResult
         +search(keyword) List
     }
-    class ADMIN["관리사무소·운영 담당 ADMIN"]
+    class ADMIN["관리사무소·보안 담당 ADMIN"]
     class EVENT["이벤트 EVENT"]
     class HOUSEHOLD["세대 HOUSEHOLD"]
     class Platform["중앙 통합 플랫폼 Platform"]
@@ -327,7 +359,7 @@ classDiagram
 
 ### CD-03B. 방문·승인·외부 시스템
 
-![CD-03B. 방문·승인·외부 시스템]
+![CD-03B. 방문·승인·외부 시스템](cd_images/CD_03B.png)
 
 ACCESS_APPROVAL.resident_id는 실제 승인자 기록이 아니라 ‘승인 요청 대상 입주민’이다. 대기 상태와 decided_at을 반영했고 응답 문맥에서 해당 세대의 승인 권한을 확인한다. 문 개방에는 유효한 approval_id가 필수이며 엘리베이터·충전 요청에는 선택이다. ACCESS_LOG.task_id는 작업과 설비 요청을 연결한다. accepted·succeeded는 각각 true/false/NULL을 사용하며 NULL은 미확인이다. 실패·미확인 사유는 result_detail에 기록한다.
 
@@ -382,7 +414,7 @@ classDiagram
         +requestOperation(log: ACCESS_LOG, channel: ExternalSystemChannel) ACCESS_LOG
         +getOperationResult(log_id: int) ACCESS_LOG?
     }
-    class ACCESS_LOG["외부 요청 기록 ACCESS_LOG"] {
+    class ACCESS_LOG["문 개방·외부 요청 기록 ACCESS_LOG"] {
         -int log_id
         -int? approval_id
         -int system_id
@@ -426,7 +458,7 @@ classDiagram
 
 ### CD-03C. 주차·차량·충전 지원
 
-![CD-03C. 주차·차량·충전 지원]
+![CD-03C. 주차·차량·충전 지원](cd_images/CD_03C.png)
 
 PARKING_VIOLATION은 위반 의심과 실제 이동 확인을 관리한다. resolved와 resolved_at은 로봇 재확인 또는 직원 확인 후 갱신하며 알림 확인만으로 변경하지 않는다. vehicle_id·spot_id는 미등록·오인식·위치 미확정에 대비한 선택 참조다. 충전 지원은 위치 안내·요청·상태 확인으로 제한한다. EV_CHARGE의 연결·충전중은 외부 상태 보고를 표현하며 로봇의 물리적 케이블 연결 기능을 추가하지 않는다.
 
@@ -452,7 +484,7 @@ classDiagram
         -Boolean is_ev
         +updateOccupied(occupied) CommandResult
     }
-    class PARKING_VIOLATION["주차 위반 의심 기록 PARKING_VIOLATION"] {
+    class PARKING_VIOLATION["주차 위반 PARKING_VIOLATION"] {
         -int violation_id
         -int event_id
         -int? vehicle_id
@@ -462,7 +494,7 @@ classDiagram
         -DateTime? resolved_at
         +confirmResolved(actor, evidence, now) CommandResult
     }
-    class EV_CHARGE["전기차 충전 지원 EV_CHARGE"] {
+    class EV_CHARGE["전기차 충전 EV_CHARGE"] {
         -int charge_id
         -int vehicle_id
         -int robot_id
@@ -491,7 +523,7 @@ classDiagram
 
 ### CD-03D. 동행·택배·세대 알림
 
-![CD-03D. 동행·택배·세대 알림]
+![CD-03D. 동행·택배·세대 알림](cd_images/CD_03D.png)
 
 ESCORT는 TASK와 연결해 지정 만남 장소부터 거주 동 공동현관까지의 동행을 기록한다. TASK.robot_id가 선택이므로 미배정 TASK와 ESCORT를 함께 만들 수 있으며 ESCORT.task_id를 NULL로 바꾸지 않는다. PARCEL.task_id는 현재/최근 작업이고 TASK.parcel_id는 같은 택배의 배송 이력을 연결한다. 재배송은 같은 PARCEL에 대한 새 TASK다. NOTIFICATION.delivery_state와 confirmed를 분리하며 confirmed_by는 권한 있는 확인 입주민이다. 월패드 전달 시 via_robot_id가 NULL일 수 있고 별도 월패드 엔티티는 만들지 않는다.
 
@@ -569,9 +601,62 @@ classDiagram
 
 </details>
 
+**CD-03D 보완 · 컴패니언 기능과 데이터**
+
+![CD-03D 보완 · 컴패니언 기능과 데이터](cd_images/CD_03D_HOME.png)
+
+<details>
+<summary>Mermaid 원문</summary>
+
+```mermaid
+classDiagram
+    direction TB
+    class ROBOT["로봇 ROBOT"]
+    class Platform["중앙 통합 플랫폼 Platform"]
+    class RESIDENT["입주민 RESIDENT"]
+    class CONSENT["개인정보 동의 CONSENT"]
+    class Schedule["구성원 일정"] {
+        <<보완안>>
+        -구성원
+        -일정내용
+        -예정시각
+        -알림시각
+    }
+    class LifeRecord["생활 기록 전송 범위"] {
+        <<보완안>>
+        -구성원
+        -기록종류
+        -기록시각
+        -허용범위
+    }
+    class Guardian["보호자 수신 대상"] {
+        <<보완안>>
+        -구성원
+        -보호자수신대상
+        -전달결과
+    }
+    class HomeContext["방송 및 기기 문맥"] {
+        <<보완안>>
+        -방송참조와요약
+        -방송시점부재여부
+        -대상세대와연동기기
+        -요청동작과확인결과
+    }
+    ROBOT ..> RESIDENT : 가족 식별과 맞춤 활동 추천
+    ROBOT ..> CONSENT : 기록 전송 전 동의 확인
+    ROBOT ..> Platform : 상태와 이벤트 보고 및 협력 요청
+    Platform ..> ROBOT : AI 응답과 세대 메시지 및 택배 도착 안내
+    ROBOT ..> Schedule : 일정 등록과 조회 및 알림
+    ROBOT ..> LifeRecord : 동의 범위 안의 기록 전송
+    Platform ..> Guardian : 긴급 요청 전달과 실패 시 대체 전달
+    ROBOT ..> HomeContext : 방송 안내 및 스마트기기 제어 결과 확인
+```
+
+</details>
+
 ## 4. 정보 속성과 연관 제약
 
-정보 클래스는 28개, 속성은 178개다. 아래 속성은 작업·처리 결과·승인 응답·전달·이동 확인의 기록을 담당한다. NULL 허용과 조건부 필수 규칙을 함께 적용한다.
+기준 모델의 정보 클래스는 28개, 속성은 178개다. 아래 속성은 작업·처리 결과·승인 응답·전달·이동 확인의 기록을 담당한다. NULL 허용과 조건부 필수 규칙을 함께 적용한다.
 
 ### 4.1 주요 처리·결과 속성
 
@@ -603,7 +688,7 @@ classDiagram
 
 ### 4.3 전체 선택 속성 목록
 
-다음 목록은 최신 ERD의 `nullable` 설명을 그대로 반영한다. PK/FK는 ERD 키 구분을 유지하며, 모든 FK의 연결은 그림과 부록에서 확인할 수 있다.
+다음 목록은 기준 모델의 `nullable` 설명을 그대로 반영한다. PK/FK는 ERD 키 구분을 유지하며, 모든 FK의 연결은 그림과 부록에서 확인할 수 있다.
 
 | 클래스 | NULL 허용 속성 |
 | --- | --- |
@@ -622,6 +707,18 @@ classDiagram
 | VEHICLE | household_id, record_until |
 | PARKING_VIOLATION | vehicle_id, spot_id, resolved_at |
 | PARCEL | robot_id, task_id, storage_place, arrived_at, received_at |
+
+**SRS v0.2 데이터 모델 보완안**
+
+아래 항목은 확정된 기능을 표현하기 위해 필요한 논리 데이터다. 기존 ERD의 28개 엔티티·178개 속성·54개 FK 집계는 기준 모델에만 적용한다. 표는 보완할 정보와 연결 대상을 제시하며 실제 테이블 분리와 키 구성은 미정이다.
+
+| 보완 대상 | 근거 | 기존 모델에서 재사용 | 추가로 표현할 정보 |
+| --- | --- | --- | --- |
+| ① 구성원 일정 | FR-107-2 | RESIDENT로 등록된 구성원을 참조한다. | 구성원, 일정 내용과 예정 시각, 알림 시각을 연결해 등록 후 조회와 알림이 가능해야 한다. |
+| ② 동의 범위와 생활 기록 | FR-107-8 | CONSENT의 항목·동의 여부·갱신 시각과 CONVERSATION의 보관 기한을 활용한다. | 대화·생활 기록별 전송 목적과 허용 범위를 구분한다. 생활 기록에는 구성원·기록 종류·시각과 동의 범위 내 내용만 연결한다. |
+| ③ 보호자 수신 대상 | FR-107-10 | RESIDENT는 요청한 구성원을 식별한다. NOTIFICATION은 세대 수신용이다. | 구성원과 알림이 허용된 보호자 수신 대상을 연결한다. 요청별 대상·전달 결과·대체 전달 결과를 구분한다. 보호자를 세대 승인권자로 간주하지 않는다. |
+| ④ 공통 오류 기록 | FR-EX-1~4 | EVENT는 발생 로봇·구역이 필수이고 ACCESS_LOG는 설비 요청용이다. | 로봇 또는 연동 시스템을 대상으로 발생 시각·오류 유형·처리 상태를 기록한다. 관련 요청, 재시도·최종 결과, 영향이 있을 때 알림 대상·처리 결과를 연결한다. |
+| ⑤ 방송·세대 기기 문맥 | FR-107-4·5 | HOUSEHOLD는 현재 부재 여부를, NOTICE는 게시 공지를 나타낸다. | 방송 원문 또는 참조·요약·방송 시점의 부재 여부를 해당 세대에 연결한다. 제어 요청에는 세대·연동 기기·동작·확인 결과가 필요하다. 영속 저장 범위는 미정이다. |
 
 ## 5. 상태값과 전이 규칙
 
@@ -775,25 +872,65 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 11. **시각·완료:** assigned_at·started_at·completed_at·done_at·decided_at·resolved_at·confirmed_at은 각각 다른 사건이다. 요청·알림 확인·실제 수령·실제 이동을 같은 완료로 묶지 않는다.
 12. **실장비와 설계:** 외부 연동 가능 환경을 가정한 클래스 계약이며 실제 개방·운행·충전 성공을 입증한 결과가 아니다. 근거 없는 응답시간·가용성·효과 수치는 추가하지 않는다.
 
+**SRS v0.2 공통 예외 처리**
+
+| 요구사항 | 처리 | 플랫폼·로봇의 책임 |
+| --- | --- | --- |
+| FR-EX-1 | 오류 기록 | 로봇·연동 시스템에서 받은 오류마다 발생 시각, 대상, 오류 유형, 처리 상태를 기록한다. |
+| FR-EX-2 | 재시도 상태 전환 | 재시도 가능한 요청은 정책에 따라 재시도한다. 재시도 불가 또는 실패 지속 시 해당 요청을 실패로 전환한다. |
+| FR-EX-3 | 오류 알림 | 서비스 이용 또는 안전에 영향을 주는 오류는 관련 입주민 또는 관리 담당자에게 알리고 처리 결과를 기록한다. |
+| FR-EX-4 | 안전한 종료 및 대기 | 안전한 수행이 어려우면 작업을 중지하거나 안전하게 대기한다. 복구가 확인되기 전 위험 동작을 계속하지 않는다. |
+
+안전 대기는 실행을 보류하는 동작이다. 이를 위해 기존 TASK.state에 대기 값을 추가하지 않는다. 중단이 확인된 작업에는 기존 중단 상태를 기록한다. 일반적인 미배정 요청과 오류로 재시도에 실패한 요청은 구분한다.
+
 ## 8. 시나리오·요구사항 대응
 
 각 서비스 흐름을 관련 클래스와 요구사항 번호에 연결한다. 보조 흐름은 기존 기능의 범위 안에서 정의한다.
 
-| 흐름 | 관련 클래스 | 기존 요구사항·사업 요구 | CD 완료·예외 기준 |
+| 흐름 | 관련 클래스 | SRS v0.2·사업 요구 | CD 완료·예외 기준 |
 | --- | --- | --- | --- |
-| SD-01 민원 | RESIDENT·HOUSEHOLD·COMPLAINT·ADMIN·CONVERSATION·NOTICE | FR-101-1~5, FR-007·010 / BR-02·04 | 개인/권한 세대 조회, 접수·배정·완료 기록, 직원 전달 |
-| SD-02 귀가 | ESCORT·TASK·ROBOT·EVENT·AREA | FR-102-1~5 / BR-05·08 | 지정 만남 장소→거주 동 공동현관, 위치·진행 보고, 위험 전달 |
-| SD-03 방문·출입 | VISITOR·VISIT·ACCESS_APPROVAL·ACCESS_LOG·NOTIFICATION | FR-103-1~5, FR-008·010 / BR-07·09 | 명시적 승인·유효성·설비 접수·실제 결과 구분 |
-| SD-04 순찰·청소 | EVENT·TASK·AREA_CONTROL·MESSAGE·ADMIN | FR-102-3, FR-104-1~5 / BR-03·08 | 일반 오염만 가용성 확인 후 배정; 중단·실패 사유 기록 |
+| SD-01 민원 | RESIDENT·HOUSEHOLD·COMPLAINT·ADMIN·CONVERSATION·NOTICE | FR-101-1~4, FR-007·010 / BR-02·04 | 개인/권한 세대 조회, 접수·배정·완료 기록, 직원 전달 |
+| SD-02 귀가 | ESCORT·TASK·ROBOT·EVENT·AREA | FR-102-1~4 / BR-05·08 | 지정 만남 장소→거주 동 공동현관, 위치·진행 보고, 위험 전달 |
+| SD-03 방문·출입 | VISITOR·VISIT·ACCESS_APPROVAL·ACCESS_LOG·NOTIFICATION | FR-103-1~4, FR-008·010, FR-011 / BR-07·09 | 명시적 승인·유효성·설비 접수·실제 결과 구분 |
+| SD-04 순찰·청소 | EVENT·TASK·AREA_CONTROL·MESSAGE·ADMIN | FR-102-3, FR-104-1~4, FR-012 / BR-03·08 | 일반 오염만 가용성 확인 후 배정; 중단·실패 사유 기록 |
 | SD-05 주차 알림 | VEHICLE·PARKING_VIOLATION·NOTIFICATION | FR-105-2~3 / BR-09 | 알림 확인과 로봇/직원 재확인에 의한 실제 이동 분리 |
-| SD-06 택배 | PARCEL·TASK·ACCESS_LOG·NOTIFICATION | FR-106-1~6 / BR-09 | 수령 확인·보고, 부재 보관, 엘리베이터 실패 중단 |
+| SD-06 택배 | PARCEL·TASK·ACCESS_LOG·NOTIFICATION | FR-106-1~4, FR-107-12~13 / BR-09 | 수령 확인·보고, 부재 보관, 엘리베이터 실패 중단 |
 | 사전 예약 보조 흐름 | VISIT_RESERVATION·VISIT·VISITOR·HOUSEHOLD | FR-103-2~3 관련, 결정안·ERD | 예약 조회를 방문과 연결; 예약만으로 출입 승인하지 않음 |
-| 빈자리 보조 흐름 | PARKING_SPOT·AREA | FR-105-1 | 점유 보고와 구역 정보를 기준으로 위치 안내 |
+| 빈자리 보조 흐름 | PARKING_SPOT·AREA | FR-105-1 | 점유 보고와 구역 정보를 기준으로 위치 안내. 빈자리가 없으면 대체 구역 또는 재조회 방법 안내 |
 | 충전 지원 보조 흐름 | EV_CHARGE·EXTERNAL_SYSTEM·ACCESS_LOG | FR-105-4 | 위치 안내·요청·상태 확인, 실패·중단 구분 |
-| 재배송 보조 흐름 | PARCEL·TASK | FR-106-5 | 같은 배송 정보에 새 작업을 연결하고 최근 작업 참조 갱신 |
-| 컴패니언 공통 | ROBOT·HOUSEHOLD·NOTIFICATION·Platform | FR-006·008·010 관련, 결정안 | 음성·텍스트 요청·응답, 승인/거절/확인 전달; 전용 FR 번호는 SRS 담당자 반영 대상 |
+| 재배송 보조 흐름 | PARCEL·TASK | 기존 재배송 결정·팀 용어표 | 같은 배송 정보에 새 작업을 연결하고 최근 작업 참조 갱신 |
+| 컴패니언 공통 | ROBOT·HOUSEHOLD·NOTIFICATION·Platform | FR-006·008·010, FR-011, FR-012, FR-107-1~13 | 세대 알림·승인 응답과 컴패니언 기능을 아래에서 개별 추적 |
 
-대표 발표 흐름은 **순찰·청소 협업과 방문객 출입 승인**이다. 기존 28개 엔티티 내 예약·빈자리·충전·재배송을 사용하며 신규 서비스를 추가하지 않는다.
+대표 발표 흐름은 **순찰·청소 협업과 방문객 출입 승인**이다. 예약·빈자리·충전·재배송은 기존 설계 결정을 따른다. FR-107의 세대 기능은 SRS v0.2에 따라 최종 범위에 포함한다.
+
+**세대 컴패니언 책임 추적**
+
+| SRS v0.2 | 기능 | 객체 책임·검토 기준 |
+| --- | --- | --- |
+| FR-107-1 | 음성 대화 및 감정 표현 | ROBOT이 음성 입력을 받아 Platform.requestAI의 응답을 음성과 감정 표현으로 전달한다. |
+| FR-107-2 | 일정 관리 및 알림 | ROBOT이 식별된 구성원의 일정 등록·조회를 요청하고 해당 시각에 안내한다. 보완안 ①을 사용한다. |
+| FR-107-3 | 가족 식별 및 맞춤 활동 추천 | HOUSEHOLD와 RESIDENT의 소속을 확인한 뒤 해당 구성원의 문맥에서 활동을 추천한다. 식별 방식은 미정이다. |
+| FR-107-4 | 스마트기기 제어 | ROBOT이 세대·연동 기기·요청 동작을 확인하고 제어 결과를 안내한다. 응답이나 결과 확인이 없으면 제어 실패로 안내한다. |
+| FR-107-5 | 안내방송 요약 및 부재중 알림 | 방송 내용과 방송 시점의 세대 부재 여부로 요약·부재중 알림을 구분한다. 현재 HOUSEHOLD.absent로 과거 부재를 역추정하지 않는다. |
+| FR-107-6 | 플랫폼 로봇 메시지 수신 안내 | Platform이 AI 응답·HOUSEHOLD·RESIDENT·NOTICE와 방문·택배 메시지를 대상 세대 ROBOT에 전달한다. |
+| FR-107-7 | 로봇 상태 보고 | ROBOT.reportStatus와 ROBOT.updated_at을 사용한다. |
+| FR-107-8 | 동의 기반 기록 전송 | ROBOT이 전송 전에 CONSENT를 확인한다. 대화는 CONVERSATION, 생활 기록과 전송 범위는 보완안 ②에 대응한다. |
+| FR-107-9 | 재실 이상 감지 보고 | ROBOT.reportEvent와 Platform.receiveEvent로 EVENT를 전달한다. 재실 보고 자체를 긴급 요청으로 처리하지 않는다. |
+| FR-107-10 | 긴급 보호자 알림 요청 | Platform이 구성원에 연결된 보호자 수신 대상을 확인해 전달 결과를 구분한다. 보호자 전송 실패를 기록한 뒤 가능한 대체 경로 또는 관리 담당자로 전환한다(보완안 ③·④). |
+| FR-107-11 | 타 로봇 협력 요청 | MESSAGE.sendViaPlatform과 Platform.relayMessage를 사용한다. 전달과 실제 작업 결과는 따로 확인한다. |
+| FR-107-12 | 택배 도착 안내 | PARCEL.recordArrival 이후 플랫폼을 통해 전달된 도착 메시지를 같은 세대 ROBOT이 음성으로 안내한다. |
+| FR-107-13 | 부재 시 문 앞 보관 요청 | ROBOT → Platform → 택배 로봇 순으로 요청한다. 요청 실패는 미처리로 알린다. 실제 보관 보고가 있을 때만 PARCEL.recordStorage로 장소·결과를 반영한다. |
+
+**품질 요구사항 추적**
+
+| SRS v0.2 | 구분 | CD에서 확인할 기준 |
+| --- | --- | --- |
+| NFR-001 | 안전성 | 통신 장애의 오류 상태를 기록하고 복구를 시도한다. |
+| NFR-002 | 보안 | 사용자 개인정보와 로봇 데이터를 보호한다. |
+| NFR-003 | 접근성 | 음성과 터치로 서비스에 접근할 수 있어야 한다. |
+| NFR-004 | 확장성 | 새 로봇 종류를 공통 플랫폼에 추가할 수 있어야 한다. |
+| NFR-005 | 권한 | 사용자 권한에 따라 데이터 조회와 기능 사용을 제한한다. |
+| NFR-006 | 기록 관리 | 주요 작업 및 사용자 요청 내역을 저장한다. |
 
 ### BR-01~09 추적
 
@@ -844,6 +981,10 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | CD-T27 | 위험 전달·민원 직원 연결 | 각각 EVENT·COMPLAINT 문맥으로 담당 ADMIN에게 전달, 전달을 실제 조치 완료로 처리하지 않음 |
 | CD-T28 | 방문 승인 요청·타 세대 문맥 | VISIT.requestApproval 대상 확인, 알림·승인·접점의 세대 일치 검증, 기존 approval_id로 응답 연결 |
 | CD-T29 | 재배송 목적 구역 불명 | HOUSEHOLD→AREA 자동 매핑 가정 금지, 구역이 미확정이면 새 TASK 생성 금지 |
+| CD-T30 | 개인 일정·구성원 식별·동의 철회 | 해당 구성원의 일정만 조회·알림, 맞춤 활동 추천, 철회된 범위의 대화·생활 기록 전송 차단 |
+| CD-T31 | 미응답 기기·부재중 방송·긴급 알림 실패 | 기기 제어 실패를 안내하고 방송 당시 부재 세대에 알림. 보호자 전송 실패를 기록하고 가능한 대체 경로 또는 관리 담당자로 전환 |
+| CD-T32 | 문 앞 보관 요청 전달 실패 | 해당 세대의 택배 도착을 음성 안내하고 미처리를 알림. 실제 보관·수령 상태 갱신 금지 |
+| CD-T33 | 로봇·연동 시스템 오류 및 안전 영향 | 발생 시각·대상·유형·상태 기록. 정책에 따른 재시도와 실패 전환, 영향 대상 알림·결과 기록, 위험 작업 중지 또는 대기 |
 
 ## 10. 구현 단계에서 구체화할 사항
 
@@ -857,7 +998,7 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 
 ## 부록 A. 정보 클래스·키·책임 요약
 
-PK·FK는 정보 모델 그대로 사용한다. 실선 연관과 객체 협력 점선은 의미가 다르며, FK나 메서드 인자로 등장한다고 삭제 생명주기를 공유하는 합성 관계를 뜻하지 않는다.
+부록 A·B는 기존 28개 정보 클래스의 PK·FK를 정리한다. 4절 보완안은 이 집계에서 제외한다. 실선 연관과 객체 협력 점선은 의미가 다르며, FK나 메서드 인자로 등장한다고 삭제 생명주기를 공유하는 합성 관계를 뜻하지 않는다.
 
 | 클래스 | 영역 | PK | 주요 메서드 |
 | --- | --- | --- | --- |
@@ -953,4 +1094,4 @@ PK·FK는 정보 모델 그대로 사용한다. 실선 연관과 객체 협력 �
 
 ## 부록 C. 발표용 설명
 
-“공용 로봇 6종과 세대 컴패니언은 ROBOT과 ROBOT_TYPE으로 구분하고 중앙 플랫폼을 통해 협업합니다. ERD의 28개 정보 클래스를 유지하면서 미배정 작업, 민원 처리 결과, 승인 응답, 알림 전달·확인, 재배송 이력에 필요한 컬럼과 관계를 반영했습니다. 출입 승인과 실제 개방, 알림 확인과 차량 이동, 택배 도착과 수령을 구분합니다. 외부 설비는 연동 가능한 환경을 가정하되 실패·미확인도 설계하고, 실제 장비 제어·성능 검증과는 구분합니다.”
+“공용 로봇 6종과 세대 컴패니언은 ROBOT과 ROBOT_TYPE으로 구분하고 중앙 플랫폼을 통해 협업합니다. ERD의 28개 정보 클래스를 유지하면서 미배정 작업, 민원 처리 결과, 승인 응답, 알림 전달·확인, 재배송 이력에 필요한 컬럼과 관계를 반영했습니다. 출입 승인과 실제 개방, 알림 확인과 차량 이동, 택배 도착과 수령을 구분합니다. 외부 설비는 연동 가능한 환경을 가정하되 실패·미확인도 설계하고, 실제 장비 제어·성능 검증과는 구분합니다. 세대 컴패니언의 13개 기능과 공통 오류 처리는 SRS v0.2를 따르며, 필요한 데이터 보완안은 기존 ERD와 따로 표시했습니다.”
