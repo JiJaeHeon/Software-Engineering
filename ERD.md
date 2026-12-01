@@ -1,4 +1,4 @@
-# ERD v3.0 최종본 - 아파트 AI 컴패니언 로봇 통합 플랫폼
+# ERD v3.1 - N:N 협업 반영본 - 아파트 AI 컴패니언 로봇 통합 플랫폼
 
 ## 1. 범위와 가정
 - 공용 로봇 6종 + 세대 컴패니언으로 통일한다. ROBOT_TYPE은 7개 종류를 표현하며 ROBOT은 개별 로봇을 표현한다.
@@ -6,6 +6,8 @@
 - 로봇 내부 센서·모터 설계는 제외한다. 중앙 플랫폼을 통한 정보 교환을 대상으로 한다.
 - 출입문·엘리베이터·충전기는 연동 가능한 환경을 가정하되 실제 연동은 검증되지 않았다.
 - nullable FK는 선택적 관계로 표현한다. 추가 컬럼 및 상태값은 채택된 기능을 표현하기 위한 ERD 설계 결정이며 CD·SRS 담당자와 교차 검토한다.
+
+- N:N 협업은 EVENT·TASK 및 MESSAGE를 통해 표현하며 개별 TASK의 수행 로봇은 최대 한 대이다. 기존 28개 엔티티를 유지한다.
 
 ## 2. ERD
 
@@ -39,6 +41,9 @@ erDiagram
     ROBOT ||--o{ MESSAGE : "발신"
     ROBOT ||--o{ MESSAGE : "수신"
     TASK |o--o{ MESSAGE : "관련"
+    EVENT |o--o{ MESSAGE : "공유 원인"
+    EVENT |o--o{ EVENT : "대표 이벤트"
+    TASK |o--o{ TASK : "재배정 원본"
     HOUSEHOLD ||--o{ NOTIFICATION : "수신"
     ROBOT |o--o{ NOTIFICATION : "전달"
     EVENT |o--o{ NOTIFICATION : "원인"
@@ -155,7 +160,7 @@ erDiagram
     AREA_CONTROL {
         int control_id PK
         int area_id FK
-        string reason "공사/행사"
+        string reason "공사/행사/청소/위험/통행 장애"
         datetime start_at
         datetime end_at
     }
@@ -188,15 +193,17 @@ erDiagram
         datetime started_at "nullable; 시작 시각"
         string result_detail "nullable; 결과·중단·실패 사유"
         int parcel_id FK "nullable; 배송 및 재배송 대상"
+        int previous_task_id FK "nullable; 재배정 이전 작업"
     }
     EVENT {
         int event_id PK
         int robot_id FK
         int area_id FK
-        string event_type "이상감지/오류/위반/도착 등"
+        string event_type "이상감지/오류/위반/도착/오염/통행제한/혼잡/상태변경 등"
         string severity "일반/위험/판단불가"
         string detail
         datetime occurred_at
+        int canonical_event_id FK "nullable; 중복 보고의 대표 이벤트"
     }
     MESSAGE {
         int message_id PK
@@ -205,6 +212,10 @@ erDiagram
         int task_id FK "nullable"
         string content
         datetime sent_at
+        int event_id FK "nullable; 공유 원인 이벤트"
+        string delivery_state "대기/전달/실패"
+        datetime delivered_at "nullable; 전달 확인 시각"
+        string result_detail "nullable; 전달 실패 사유"
     }
     NOTIFICATION {
         int notification_id PK
@@ -423,7 +434,7 @@ erDiagram
 |---|---|---|---|
 | control_id | int | PK |  |
 | area_id | int | FK |  |
-| reason | string |  | 공사/행사 |
+| reason | string |  | 공사/행사/청소/위험/통행 장애 |
 | start_at | datetime |  |  |
 | end_at | datetime |  |  |
 
@@ -464,6 +475,7 @@ erDiagram
 | started_at | datetime |  | nullable; 시작 시각 |
 | result_detail | string |  | nullable; 결과·중단·실패 사유 |
 | parcel_id | int | FK | nullable; 배송 및 재배송 대상 |
+| previous_task_id | int | FK | nullable; 재배정 이전 작업 |
 
 
 ### EVENT (이벤트)
@@ -472,10 +484,12 @@ erDiagram
 | event_id | int | PK |  |
 | robot_id | int | FK |  |
 | area_id | int | FK |  |
-| event_type | string |  | 이상감지/오류/위반/도착 등 |
+| event_type | string |  | 이상감지/오류/위반/도착/오염/통행제한/혼잡/상태변경 등 |
 | severity | string |  | 일반/위험/판단불가 |
 | detail | string |  |  |
 | occurred_at | datetime |  |  |
+| canonical_event_id | int | FK | nullable; 중복 보고의 대표 이벤트 |
+
 
 ### MESSAGE (로봇 간 메시지)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -486,6 +500,11 @@ erDiagram
 | task_id | int | FK | nullable |
 | content | string |  |  |
 | sent_at | datetime |  |  |
+| event_id | int | FK | nullable; 공유 원인 이벤트 |
+| delivery_state | string |  | 대기/전달/실패 |
+| delivered_at | datetime |  | nullable; 전달 확인 시각 |
+| result_detail | string |  | nullable; 전달 실패 사유 |
+
 
 ### NOTIFICATION (세대 알림)
 | 컬럼 | 타입 | 키 | 설명 |
@@ -618,6 +637,9 @@ erDiagram
 | 택배 | 배송 요청, 엘리베이터 허가, 부재 여부, 수령 실패 | PARCEL, TASK, ACCESS_LOG, HOUSEHOLD(absent) |
 | SD 공통 | 세대 알림, 알림 확인 ≠ 조치 완료 | NOTIFICATION(confirmed), PARKING_VIOLATION(resolved) |
 
+| BR-03 N:N 작업 연계 | 다수 순찰 보고, 청소 배정·재배정 | ROBOT, EVENT, TASK |
+| BR-03 N:N 정보 공유 | 현장 정보 공유, 수신 대상별 전달 결과 | ROBOT, EVENT, MESSAGE, AREA, AREA_CONTROL |
+
 ## 5. 개인정보 컬럼과 보관 정책 메모
 | 컬럼 | 정책 |
 |---|---|
@@ -638,7 +660,39 @@ erDiagram
 - 개인정보는 최소 수집하고 목적 달성·보관 기한에 따라 삭제한다. 세대 주소·부재 정보, 민원·알림·이벤트·메시지 내용에도 접근 제한을 적용한다.
 - 인증 계정·자격증명, 통신 재시도 큐 및 전체 상태 변경 이력은 구현 설계 단계의 범위이며 현재 ERD는 업무 데이터 중심이다.
 
-## 7. 관련 파일
+## 7. N:N 협업 데이터 규칙 (BR-03)
+
+### 7-1. 다수 순찰 로봇과 다수 청소 로봇
+- EVENT.robot_id는 실제 보고 로봇, TASK.robot_id는 실제 수행 로봇이다. TASK.event_id로 대표 오염 이벤트를 연결한다.
+- 동일 오염으로 판단된 보고는 삭제하지 않고 EVENT.canonical_event_id로 대표 이벤트에 연결한다. 대표 이벤트는 NULL이며 자기 참조 및 순환 연결은 금지한다. 동일 여부 판단은 구역·상세 위치·오염 내용·발생 시각을 종합하며 구체적 기준은 SRS와 협의한다.
+- 대표 오염 이벤트별 활성 청소 TASK(요청/수락/진행)는 최대 하나로 제한한다. 중복 검사와 생성은 원자적으로 처리한다. 위험/판단불가 이벤트는 자동 청소하지 않고 담당자에게 전달한다.
+- 배정 가능 로봇이 없으면 TASK.state=요청, robot_id=NULL로 유지한다. 실패·중단·거절 후 재배정 시 기존 결과를 보존하고 동일 대표 이벤트를 참조하는 새 TASK를 생성하며 previous_task_id로 이전 작업을 연결한다. 재배정 연결은 순환 없이 동일 작업 유형·이벤트를 유지한다.
+
+### 7-2. 여러 공용 로봇 간 정보 공유
+- MESSAGE의 발신·수신은 동일 ROBOT 테이블에 대한 두 FK이다. 한 메시지 행에는 발신 로봇과 수신 로봇이 각각 한 대이며 여러 수신자에게 공유할 때 수신자별 행을 생성한다. 실제 전달은 중앙 플랫폼이 담당한다.
+- 현장 정보 공유 시 MESSAGE.event_id로 원인 EVENT를 연결한다. 작업 관련 메시지는 task_id도 연결할 수 있다. 이벤트 공유의 발신 로봇은 해당 정보의 제공 로봇이며 원본 이벤트의 보고 로봇과 일치하도록 한다.
+- 전달 상태는 대기/전달/실패로 구분한다. 전달 확인 시 delivered_at을 기록하며 실패 시 result_detail에 사유를 기록한다. 전달 확인은 작업 완료를 뜻하지 않는다. 통신 재시도 큐는 구현 범위이다.
+- 정보의 발생 위치와 시각은 EVENT.area_id, detail, occurred_at을 사용한다. 구역 통제는 AREA_CONTROL.start_at/end_at으로 유효 기간을 관리하며 최신 정보와 종료된 통제를 구분한다. 로봇 상태는 ROBOT.updated_at을 확인한다. 오래된 메시지를 최신 상태로 적용하지 않는다.
+- 정보 공유 대상은 서비스·구역·권한에 따라 결정한다. 개인정보는 최소화하고 모든 로봇에 일괄 전달하지 않는다.
+
+### 7-3. 예시 (가상 ID)
+| 보고 로봇 | EVENT | TASK | 수행 로봇 |
+|---|---|---|---|
+| 순찰 A | E1 | T1 | 청소 A |
+| 순찰 A | E2 | T2 | 청소 B |
+| 순찰 B | E3 | T3 | 청소 A |
+| 순찰 B | E4 | T4 | 청소 B |
+
+| 발신 로봇 | 원인 이벤트 | 수신 로봇 |
+|---|---|---|
+| 순찰 A | E1 | 청소 A |
+| 순찰 A | E1 | 로비 A |
+| 청소 A | E5 | 순찰 A |
+| 청소 A | E5 | 로비 A |
+
+위 예시는 여러 개별 기록을 통해 N:N 관계가 성립함을 보여준다. 하나의 TASK를 여러 로봇이 동시에 수행하는 모델은 포함하지 않는다.
+
+## 8. 관련 파일
 - ERD.png: 전체 28개 엔티티 및 관계
-- ERD_요약.png: 발표용 핵심 13개 엔티티
+- ERD_요약.png: 핵심 13개 엔티티
 - 팀_용어_맞추기표.md: 공통 명칭·상태값·교차 검토 사항
