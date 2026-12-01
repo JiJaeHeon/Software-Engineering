@@ -42,7 +42,7 @@
 
 ### CD-01. 단지·세대·사람과 플랫폼
 
-![CD-01. 단지·세대·사람과 플랫폼](CD_01)
+![CD-01. 단지·세대·사람과 플랫폼]
 
 입주민·방문객·직원·시스템 관리자의 권한은 Platform에서 대상과 행위별로 검증한다. ADMIN.role은 직원/안전담당/시스템관리자다. 인증에 등록 사용자 정보를 이용하지만 인증 기술·자격증명 저장 방식은 선정하지 않는다. Platform은 AI·등록·관제·배정·알림을 조정한다. 데이터 조회는 queryComplaint·getRobotStatus처럼 목적별 메서드로 표현하며 포괄적인 manageData 메서드는 사용하지 않는다. 두 통신 인터페이스는 논리 송수신 경계다. 서버는 실행 환경이고 관리사무소는 운영 주체이며 별도 영속 클래스·하드웨어 제품을 추가하지 않는다.
 
@@ -138,7 +138,7 @@ classDiagram
 
 ### CD-02. 로봇·구역·작업과 협업
 
-![CD-02. 로봇·구역·작업과 협업](CD_02)
+![CD-02. 로봇·구역·작업과 협업]
 
 TASK.robot_id는 배정 전 NULL이다. 로봇을 배정해도 TASK.state에 존재하지 않는 ‘배정’ 값을 만들지 않는다. 수락·진행에는 로봇 연결이 필요하다. started_at과 done_at, result_detail로 실행·종료 결과를 기록하며 실패 상태를 포함한다. TASK.parcel_id는 배송·재배송 대상이다. 메시지는 중앙 플랫폼을 경유한다. ROBOT.household_id는 공용 로봇일 때 NULL이며 컴패니언일 때 해당 세대가 필수다.
 
@@ -256,7 +256,7 @@ classDiagram
 
 ### CD-03A. 민원·대화·공지
 
-![CD-03A. 민원·대화·공지](CD_03A)
+![CD-03A. 민원·대화·공지]
 
 COMPLAINT.resident_id로 제출 입주민을, admin_id로 담당 직원을 구분한다. robot_id·event_id는 선택 참조이므로 직원 직접 입력과 로봇 제보를 함께 표현한다. assigned_at·completed_at·result_detail은 실제 배정·완료 시점과 결과를 기록한다. 본인 또는 권한이 확인된 세대의 민원만 조회한다. 음성·텍스트 문의는 CONVERSATION 및 플랫폼 AI 지원으로 처리하고 최종 행정 판단은 직원이 한다.
 
@@ -327,7 +327,7 @@ classDiagram
 
 ### CD-03B. 방문·승인·외부 시스템
 
-![CD-03B. 방문·승인·외부 시스템](CD_03B)
+![CD-03B. 방문·승인·외부 시스템]
 
 ACCESS_APPROVAL.resident_id는 실제 승인자 기록이 아니라 ‘승인 요청 대상 입주민’이다. 대기 상태와 decided_at을 반영했고 응답 문맥에서 해당 세대의 승인 권한을 확인한다. 문 개방에는 유효한 approval_id가 필수이며 엘리베이터·충전 요청에는 선택이다. ACCESS_LOG.task_id는 작업과 설비 요청을 연결한다. accepted·succeeded는 각각 true/false/NULL을 사용하며 NULL은 미확인이다. 실패·미확인 사유는 result_detail에 기록한다.
 
@@ -426,7 +426,7 @@ classDiagram
 
 ### CD-03C. 주차·차량·충전 지원
 
-![CD-03C. 주차·차량·충전 지원](CD_03C)
+![CD-03C. 주차·차량·충전 지원]
 
 PARKING_VIOLATION은 위반 의심과 실제 이동 확인을 관리한다. resolved와 resolved_at은 로봇 재확인 또는 직원 확인 후 갱신하며 알림 확인만으로 변경하지 않는다. vehicle_id·spot_id는 미등록·오인식·위치 미확정에 대비한 선택 참조다. 충전 지원은 위치 안내·요청·상태 확인으로 제한한다. EV_CHARGE의 연결·충전중은 외부 상태 보고를 표현하며 로봇의 물리적 케이블 연결 기능을 추가하지 않는다.
 
@@ -491,7 +491,7 @@ classDiagram
 
 ### CD-03D. 동행·택배·세대 알림
 
-![CD-03D. 동행·택배·세대 알림](CD_03D)
+![CD-03D. 동행·택배·세대 알림]
 
 ESCORT는 TASK와 연결해 지정 만남 장소부터 거주 동 공동현관까지의 동행을 기록한다. TASK.robot_id가 선택이므로 미배정 TASK와 ESCORT를 함께 만들 수 있으며 ESCORT.task_id를 NULL로 바꾸지 않는다. PARCEL.task_id는 현재/최근 작업이고 TASK.parcel_id는 같은 택배의 배송 이력을 연결한다. 재배송은 같은 PARCEL에 대한 새 TASK다. NOTIFICATION.delivery_state와 confirmed를 분리하며 confirmed_by는 권한 있는 확인 입주민이다. 월패드 전달 시 via_robot_id가 NULL일 수 있고 별도 월패드 엔티티는 만들지 않는다.
 
