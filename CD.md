@@ -1,12 +1,10 @@
 # CD — 아파트 AI 컴패니언 로봇 통합 플랫폼
 
-클래스 다이어그램 SRS v0.2 반영본 · 2026-12-01  
+클래스 다이어그램 다대다 협업 반영본 · 2026-12-02  
 
 ## 1. 설계 목적과 범위
 
 공용 로봇 6종과 세대 AI 컴패니언이 중앙 플랫폼을 통해 정보를 공유하고 협업하는 구조를 속성·메서드·연관·운영 제약으로 정의한다. 정보 클래스의 데이터 구조와 각 객체가 수행하는 행동, 권한 및 완료 기준을 명시한다.
-
-요구사항 번호와 기능 범위는 SRS v0.2를, 기존 클래스·상태 명칭은 팀 용어·이름 맞추기표 v3.0을 따른다.
 
 설계 대상은 플랫폼과 로봇 간 정보 교환이다. 실제 장비 구현·성능 시험은 설계 범위에 포함하지 않으며 DBMS·API 규격·통신 프로토콜·AI 모델·인증 기술은 선정하지 않는다. 출입문·엘리베이터·충전기는 **연동 가능한 환경을 설계상 가정하고 실패·미확인도 설계**한다. 로봇 내부 센서·모터·주행 제어, 직접 결제·견인·과태료·시설 수리·최종 행정 판단은 범위 밖이다. 공용 로봇의 세대 내부 진입도 제외한다.
 
@@ -22,6 +20,7 @@
 | 세대 접점 | 컴패니언은 FR-107-1~13을 수행한다. 월패드는 세대 알림·승인·응답의 대체 접점이다 |
 | 월패드 데이터 | 별도 클래스·엔티티 없음; NOTIFICATION.via_robot_id=NULL 가능, 전달 여부는 delivery_state로 판단 |
 | 배정·협업 | 종류·담당 구역·현재 상태·가용성을 확인해 배정, 로봇 간 요청은 플랫폼 경유 |
+| N:N 협업 | 여러 보고 로봇과 여러 수행 로봇은 EVENT와 개별 TASK로 연결한다. 공용 로봇 5종의 현장 정보는 Platform이 수신자별 MESSAGE로 전달한다. 개별 TASK의 수행 로봇은 최대 한 대다. |
 | 위험 | 일반적이고 처리 가능한 오염만 청소 배정; 위험·판단불가는 담당자에게 전달 |
 | 출입 | 권한 있는 입주민의 명시적·유효한 승인 후 요청; 접수·실제 개방·미확인 구분 |
 | 주차·충전 | 이동 완료는 로봇 재확인 또는 직원 확인; 충전은 위치·요청·상태 안내만 지원 |
@@ -35,7 +34,7 @@
 - `String?`, `int?`, `Boolean?`, `DateTime?`의 `?`는 NULL 허용 표시다. 특정 구현 언어의 자료형을 선택한 것은 아니다.
 - `CommandResult`·`AssignmentResult`·`DeliveryReceipt`·`ComplaintStatus`·`ActorContext`·`HomeEndpoint`는 아래에서 정의하는 논리 입력·결과형이다. 저장 엔티티·추가 컬럼·선정된 API 규격이 아니다. `List`는 목록이며 메서드의 시간·evidence 등은 입력 문맥이다.
 - 기준 그림에서 속성이 없는 상자는 다른 영역에 정의된 동일 클래스의 참조다. 보완 그림의 «보완안» 표시는 4절의 논리 데이터를 가리킨다. 각 정보 클래스의 전체 속성은 한 영역에만 상세 정의한다.
-- 54개 FK 연관은 **해당 FK를 보유한 클래스의 영역에서 한 번씩** 표현한다. TASK↔PARCEL, 발신↔수신처럼 같은 두 클래스의 다른 FK도 별도 선으로 구분한다.
+- 57개 FK 연관은 **해당 FK를 보유한 클래스의 영역에서 한 번씩** 표현한다. TASK↔PARCEL, 발신↔수신처럼 같은 두 클래스의 다른 FK도 별도 선으로 구분한다.
 - 필수 조건은 관계선만으로 표현되지 않을 수 있다. 컴패니언 세대 연결·문 개방 승인·작업 수락 시 로봇 필수는 아래 운영 규칙을 함께 따른다.
 
 ## 3. 영역별 클래스 다이어그램
@@ -100,6 +99,9 @@ classDiagram
         +assignTask(task_id: int, candidate_robot_id: int?) AssignmentResult
         +receiveEvent(event: EVENT) CommandResult
         +relayMessage(message: MESSAGE) DeliveryReceipt
+        +ensureCleaningTask(event_id: int) TASK?
+        +reassignCleaningTask(previous_task_id: int) AssignmentResult
+        +shareFieldEvent(event_id: int) List
         +sendNotification(notification_id: int, endpoint: HomeEndpoint, approval: ACCESS_APPROVAL?) NOTIFICATION
         +requestAI(input: String) String
         +queryComplaint(actor: ActorContext, complaint_id: int) ComplaintStatus?
@@ -198,6 +200,7 @@ classDiagram
         -DateTime? started_at
         -String? result_detail
         -int? parcel_id
+        -int? previous_task_id
         +assign(robot_id: int) CommandResult
         +accept() CommandResult
         +updateState(state: String) CommandResult
@@ -211,12 +214,17 @@ classDiagram
         -String severity
         -String detail
         -DateTime occurred_at
+        -int? canonical_event_id
         +needsStaffReview() Boolean
     }
     class MESSAGE["로봇 간 메시지 MESSAGE"] {
         -int message_id
         -int from_robot_id
         -int to_robot_id
+        -int? event_id
+        -String delivery_state
+        -DateTime? delivered_at
+        -String? result_detail
         -int? task_id
         -String content
         -DateTime sent_at
@@ -238,6 +246,9 @@ classDiagram
     ADMIN "0..1" -- "0..*" TASK : 지시 / admin_id
     COMPLAINT "0..1" -- "0..*" TASK : 유발 / complaint_id
     EVENT "0..1" -- "0..*" TASK : 유발 / event_id
+    EVENT "0..1" -- "0..*" EVENT : 대표 보고 / canonical_event_id
+    TASK "0..1" -- "0..*" TASK : 재배정 이전 작업 / previous_task_id
+    EVENT "0..1" -- "0..*" MESSAGE : 공유 원인 / event_id
     AREA "1" -- "0..*" TASK : 대상 구역 / area_id
     ROBOT "1" -- "0..*" EVENT : 발생 / robot_id
     AREA "1" -- "0..*" EVENT : 위치 / area_id
@@ -246,6 +257,7 @@ classDiagram
     TASK "0..1" -- "0..*" MESSAGE : 관련 / task_id
     PARCEL "0..1" -- "0..*" TASK : 배송 이력 / parcel_id
     Platform ..> TASK : assignTask → assign / accept / recordResult
+    Platform ..> MESSAGE : shareFieldEvent → 수신자별 전달 결과 기록
     Platform ..> EVENT : receiveEvent → needsStaffReview
     MESSAGE ..> Platform : sendViaPlatform → relayMessage
     Platform ..> RobotChannel : sendRequest / receiveReport
@@ -255,6 +267,28 @@ classDiagram
 ```
 
 </details>
+
+**작업 연계의 다중성.** 보고자와 수행자는 모두 ROBOT의 개별 인스턴스다. 순찰 A의 복도 보고를 청소 A가, 같은 순찰 A의 로비 보고를 청소 B가 수행할 수 있다. 순찰 B의 별도 보고를 청소 A가 맡으면, 보고자 기준과 수행자 기준 모두 상대가 여러 대다. 각 배정은 유효한 담당 구역·작업 가능 여부를 만족해야 한다.
+
+| 작업 연계 단계 | Platform과 정보 객체의 책임 |
+| --- | --- |
+| 수집·중복 판정 | 보고 로봇, 오염 종류, 발생 위치·발견 시각을 EVENT에 기록한다. 동일 상황의 추가 보고는 보존하고 대표 EVENT를 직접 참조한다. 대표의 canonical_event_id는 NULL이며 자기 참조·순환을 허용하지 않는다. |
+| 개별 배정 | 처리 가능한 일반 오염인지 확인하고 대표 이벤트별 활성 청소 TASK(요청·수락·진행)를 조회한다. 이미 처리가 끝난 사건의 지연·중복 보고는 결과와 연결하고 새 작업을 생성하지 않는다. 동시 보고에서도 검사·생성을 원자적으로 처리해 활성 작업을 최대 하나로 유지한다. 위치·담당 구역·배터리·현재 상태·작업 가능 여부와 통제를 확인한 뒤 한 대에 배정한다. |
+| 대기·위험 | 적합한 후보가 없으면 요청 상태와 robot_id=NULL을 유지하고 사유를 기록해 관련 관리자 또는 요청자에게 알린다. 위험·판단불가는 자동 배정에서 제외하고 관리사무소에 전달한다. |
+| 결과·재배정 | 진행·종료 보고를 저장하고 필요한 결과를 관련 로봇과 관리사무소에 전달한다. 실패·중단·거절 후 재배정이 필요하면 이전 결과를 보존하고 동일 대표 이벤트의 새 TASK에 previous_task_id를 설정한다. 자기 참조·순환·중복 후속 활성 작업을 방지하고 후보를 다시 검증한다. |
+| 통신 장애 | 마지막 확인 상태와 오류·대기 또는 실패 사유를 기록해 관련 관리자 또는 요청자에게 알린다. 무응답만으로 작업 종료를 추정하거나 두 번째 로봇을 동시에 투입하지 않는다. |
+
+**공용 현장 정보의 다중성.** EVENT의 보고 로봇 한 대가 여러 수신자에게 정보를 제공하고, 한 수신 로봇도 여러 발신 로봇의 EVENT를 활용한다. Platform은 업무·구역·권한에 맞는 수신자마다 MESSAGE 한 건을 생성한다. 현장 정보의 from_robot_id는 원본 EVENT.robot_id와 같다. event_id로 원본을 연결하고 작업 관련 메시지에는 task_id도 연결할 수 있다. 행정 로봇과 세대 컴패니언은 기존 운영·사용자 알림 경로를 사용한다.
+
+| 발신 로봇 | 수신 후보 | 필요한 현장 정보 |
+| --- | --- | --- |
+| 순찰 | 청소·로비·택배 | 오염 위치, 위험 구역, 이동 장애물 |
+| 청소 | 순찰·로비·택배 | 청소 진행 구역, 작업 완료, 일시적 통행 제한 |
+| 주차 | 순찰·로비·택배 | 주차장 통행로, 차량 이동, 이동 장애물 |
+| 로비 | 순찰·택배 | 로비 혼잡, 통행 제한, 이동 경로 정보 |
+| 택배 | 순찰·로비·주차 | 이동 경로 장애물, 통행 불가 구역 |
+
+발생 위치·내용·시각은 EVENT.area_id/detail/occurred_at, 마지막 로봇 상태 보고는 ROBOT.updated_at, 통제 유효기간은 AREA_CONTROL.start_at/end_at을 사용한다. 같은 사건의 중복 보고와 새로운 현장 상태를 구별하고, 오래된 보고로 최신 안내를 덮어쓰지 않는다. 이미 처리한 동일 정보의 중복 수신은 새 업무를 유발하지 않는다. 발생·갱신·실제 전달 확인 시각을 구분하며 필요한 최소 정보만 공유한다.
 
 **CD-02 보완 · 공통 오류 처리**
 
@@ -656,7 +690,7 @@ classDiagram
 
 ## 4. 정보 속성과 연관 제약
 
-기준 모델의 정보 클래스는 28개, 속성은 178개다. 아래 속성은 작업·처리 결과·승인 응답·전달·이동 확인의 기록을 담당한다. NULL 허용과 조건부 필수 규칙을 함께 적용한다.
+기준 모델의 정보 클래스는 28개, 속성은 184개다. 아래 속성은 작업·처리 결과·승인 응답·전달·이동 확인의 기록을 담당한다. NULL 허용과 조건부 필수 규칙을 함께 적용한다.
 
 ### 4.1 주요 처리·결과 속성
 
@@ -665,6 +699,9 @@ classDiagram
 | ACCESS_APPROVAL | decided_at | 승인·거절 등 실제 응답 시각; 대기·미응답에 응답 시각을 임의 입력하지 않음 |
 | ACCESS_LOG | task_id, result_detail | 작업별 엘리베이터·충전 등 외부 요청 연결, 실패·미확인 사유 |
 | TASK | started_at, result_detail, parcel_id | 작업 시작, 종료 결과·중단·실패 사유, 배송·재배송 대상 |
+| EVENT | canonical_event_id | 중복 보고가 가리키는 대표 이벤트. 대표 자체는 NULL |
+| TASK | previous_task_id | 재배정 직전의 종료 작업. 최초 작업은 NULL |
+| MESSAGE | event_id, delivery_state, delivered_at, result_detail | 현장 보고와 수신자별 전달 결과. 전달 확인 시각과 실패 사유를 구분 |
 | NOTIFICATION | delivery_state, confirmed_by | 전달 대기/전달/실패와 실제 확인 입주민을 분리 |
 | COMPLAINT | resident_id, assigned_at, completed_at, result_detail | 제출 입주민·배정/완료 시각·처리 결과 |
 | PARKING_VIOLATION | resolved_at | 실제 차량 이동 확인 시각 |
@@ -698,8 +735,9 @@ classDiagram
 | ACCESS_APPROVAL | decided_at |
 | ACCESS_LOG | approval_id, accepted, succeeded, task_id, result_detail |
 | ROBOT | household_id |
-| TASK | robot_id, admin_id, complaint_id, event_id, done_at, started_at, result_detail, parcel_id |
-| MESSAGE | task_id |
+| TASK | robot_id, admin_id, complaint_id, event_id, done_at, started_at, result_detail, parcel_id, previous_task_id |
+| EVENT | canonical_event_id |
+| MESSAGE | task_id, event_id, delivered_at, result_detail |
 | NOTIFICATION | via_robot_id, source_event_id, confirmed_at, confirmed_by |
 | CONVERSATION | resident_id |
 | COMPLAINT | robot_id, admin_id, event_id, resident_id, assigned_at, completed_at, result_detail |
@@ -710,7 +748,7 @@ classDiagram
 
 **SRS v0.2 데이터 모델 보완안**
 
-아래 항목은 확정된 기능을 표현하기 위해 필요한 논리 데이터다. 기존 ERD의 28개 엔티티·178개 속성·54개 FK 집계는 기준 모델에만 적용한다. 표는 보완할 정보와 연결 대상을 제시하며 실제 테이블 분리와 키 구성은 미정이다.
+아래 항목은 확정된 기능을 표현하기 위해 필요한 논리 데이터다. 협업 변경분을 포함한 28개 엔티티·184개 속성·57개 FK 집계는 기준 모델에만 적용한다. 표는 보완할 정보와 연결 대상을 제시하며 실제 테이블 분리와 키 구성은 미정이다.
 
 | 보완 대상 | 근거 | 기존 모델에서 재사용 | 추가로 표현할 정보 |
 | --- | --- | --- | --- |
@@ -735,6 +773,7 @@ classDiagram
 | ESCORT.state | 요청 / 배정 / 동행중 / 완료 / 이상 / 중단 / 거절 / 실패 |
 | EV_CHARGE.state | 요청 / 연결 / 충전중 / 완료 / 실패 / 중단 |
 | NOTIFICATION.delivery_state | 대기 / 전달 / 실패 |
+| MESSAGE.delivery_state | 대기 / 전달 / 실패 |
 | PARCEL.state | 요청 / 운반중 / 도착 / 수령 / 부재 / 보관 / 실패 |
 | EVENT.severity | 일반 / 위험 / 판단불가 |
 | ADMIN.role | 직원 / 안전담당 / 시스템관리자 |
@@ -785,7 +824,10 @@ classDiagram
 | TASK.recordResult | 허용 state, result_detail, 보고 시각 | 상태·시작/종료 시각·결과가 반영된 TASK | 실제 보고된 결과만 반영; 미확인을 완료로 변경하지 않음 |
 | Platform.queryComplaint | actor, complaint_id; 본인 또는 권한 세대 조회 검증 | ComplaintStatus 또는 결과 없음 | 조회 권한이 없는 민원 내용을 반환하지 않음 |
 | Platform.getRobotStatus | 조회가 허용된 robot_id | 마지막 확인된 ROBOT 또는 결과 없음 | 반환 객체의 updated_at과 오류/오프라인을 함께 해석 |
-| Platform.relayMessage | 기존 MESSAGE와 발신·수신 권한 | DeliveryReceipt | MESSAGE에 전달 상태 컬럼을 추가하지 않음; sendViaPlatform은 이 메서드에 위임하고 재귀 호출하지 않음 |
+| Platform.relayMessage | 기존 MESSAGE와 발신·수신 권한 | DeliveryReceipt | 수신 확인 시 전달·delivered_at, 실패 시 실패·result_detail, 미확인 시 대기와 사유를 기록한다. 전달 결과는 업무 완료와 별도로 관리한다 |
+| Platform.ensureCleaningTask | 보고 EVENT 식별자, 자동 청소 적합성 | 대표 이벤트의 기존 활성 TASK 또는 새 요청 TASK, 위험·판단불가는 없음 | 동일 사건의 보고 보존 및 활성 작업 단일성 검증 |
+| Platform.reassignCleaningTask | 실패·중단·거절한 기존 청소 TASK 식별자 | 동일 대표 EVENT를 참조하는 후속 TASK의 배정 시도 결과 | 기존 수행자·종료 결과 보존, 후속 요청 중복 생성 방지 |
+| Platform.shareFieldEvent | 현장 EVENT 식별자와 현재 유효한 구역·업무 문맥 | 수신자별 MESSAGE 목록과 각 전달 결과 | 동일 건의 중복 처리 방지, 부분 실패는 해당 수신자의 결과만 갱신 |
 | Platform.sendNotification | notification_id, HomeEndpoint, 선택 ACCESS_APPROVAL; 대상 세대 일치·접점·승인 요청 문맥 확인 | 전달 상태가 반영된 NOTIFICATION | 월패드라고 ROBOT 행을 새로 만들지 않음. 자동 대체 순서·재시도 정책을 정하지 않음 |
 | NOTIFICATION.send | HomeEndpoint, RobotChannel, 선택 ACCESS_APPROVAL | DeliveryReceipt; 자신의 delivery_state 갱신 | 전달 확인 true→전달, false→실패, NULL→대기. confirmed·조치 완료는 변경하지 않음 |
 | RobotChannel.sendHomeNotification | 같은 대상 세대의 endpoint·NOTIFICATION 및 선택 ACCESS_APPROVAL | DeliveryReceipt | 컴패니언과 월패드를 같은 호출 계약으로 전달. 실제 주소·프로토콜은 이 계약에서 미선정 |
@@ -893,6 +935,8 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | SD-02 귀가 | ESCORT·TASK·ROBOT·EVENT·AREA | FR-102-1~4 / BR-05·08 | 지정 만남 장소→거주 동 공동현관, 위치·진행 보고, 위험 전달 |
 | SD-03 방문·출입 | VISITOR·VISIT·ACCESS_APPROVAL·ACCESS_LOG·NOTIFICATION | FR-103-1~4, FR-008·010, FR-011 / BR-07·09 | 명시적 승인·유효성·설비 접수·실제 결과 구분 |
 | SD-04 순찰·청소 | EVENT·TASK·AREA_CONTROL·MESSAGE·ADMIN | FR-102-3, FR-104-1~4, FR-012 / BR-03·08 | 일반 오염만 가용성 확인 후 배정; 중단·실패 사유 기록 |
+| SD-04 확장 대상 · 다수 순찰·청소 | ROBOT·EVENT·TASK·Platform | FR-012-1, FR-012-3, FR-012-4, FR-012-5 / BR-03 | 대표 이벤트당 활성 청소 작업 최대 하나, 개별 작업당 수행자 최대 한 대, 재배정 이력 보존 |
+| 공용 현장 정보 공유 · SD 반영 대상 | EVENT·MESSAGE·ROBOT·AREA·AREA_CONTROL·Platform | FR-012-2, FR-012-5 / BR-03 | 수신자별 도달·실패·미확인 구분, 복수 출처의 유효 정보 활용. 신규 SD 번호는 미정 |
 | SD-05 주차 알림 | VEHICLE·PARKING_VIOLATION·NOTIFICATION | FR-105-2~3 / BR-09 | 알림 확인과 로봇/직원 재확인에 의한 실제 이동 분리 |
 | SD-06 택배 | PARCEL·TASK·ACCESS_LOG·NOTIFICATION | FR-106-1~4, FR-107-12~13 / BR-09 | 수령 확인·보고, 부재 보관, 엘리베이터 실패 중단 |
 | 사전 예약 보조 흐름 | VISIT_RESERVATION·VISIT·VISITOR·HOUSEHOLD | FR-103-2~3 관련, 결정안·ERD | 예약 조회를 방문과 연결; 예약만으로 출입 승인하지 않음 |
@@ -938,7 +982,7 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | --- | --- | --- |
 | BR-01 | 공통 규격 송수신 | RobotChannel·Platform·ROBOT·MESSAGE의 공통 입출력; 프로토콜 미선정 |
 | BR-02 | 관리사무소 처리 | ADMIN·COMPLAINT·NOTICE·TASK·EVENT의 업무 권한·기록 |
-| BR-03 | 로봇 협업 | Platform.relayMessage·MESSAGE·TASK·EVENT, 직접 제어 권한 없음 |
+| BR-03 | 다대다 작업 연계·정보 공유 | Platform이 대표 EVENT와 개별 TASK를 연결하고 수신자별 MESSAGE로 현장 정보를 전달한다. |
 | BR-04 | 동의·권한·보관 | CONSENT·권한 검증·delete_after·record_until·최소 정보 |
 | BR-05 | 상태 관제 | ROBOT.status·location·battery·updated_at, 마지막 확인 상태 |
 | BR-06 | 로봇 추가 | ROBOT·ROBOT_TYPE·공통 송수신 계약; 새 종류 기능은 별도 구현 필요 |
@@ -971,7 +1015,7 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | CD-T17 | 타 세대 민원·알림·승인 응답 | 등록 사용자·세대·행위 권한 확인 후 허용/거절 |
 | CD-T18 | 통신 단절·복구 | 마지막 확인 상태·오류 관리, 단절 중 결과 추정 없이 복구 보고 반영 |
 | CD-T19 | 보관기한·목적 달성·개인정보 조회 | 필요한 범위·권한·삭제 조건 적용, 구체적 기간은 미확정으로 유지 |
-| CD-T20 | 전체 데이터·관계 대조 | ERD 28개·속성 178개·FK 54개와 NULL·상태·그림·Mermaid 일치 |
+| CD-T20 | 전체 데이터·관계 대조 | 용어표 v3.1 반영 모델 28개·속성 184개·FK 57개와 NULL·상태·그림·Mermaid 일치 |
 | CD-T21 | 타 세대를 가리키는 HomeEndpoint | 채널 호출 전 거절; via_robot_id=NULL만으로 월패드 대상을 확정하지 않음 |
 | CD-T22 | 전달 결과가 true·false·NULL | 각각 전달·실패·대기; confirmed·실제 조치 완료를 자동 변경하지 않음 |
 | CD-T23 | 민원 조회·재배송의 직접 결과 | 허용된 민원 속성만 조회; 재배송은 기존 택배의 새 TASK를 반환하고 이전 작업 보존 |
@@ -985,6 +1029,11 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | CD-T31 | 미응답 기기·부재중 방송·긴급 알림 실패 | 기기 제어 실패를 안내하고 방송 당시 부재 세대에 알림. 보호자 전송 실패를 기록하고 가능한 대체 경로 또는 관리 담당자로 전환 |
 | CD-T32 | 문 앞 보관 요청 전달 실패 | 해당 세대의 택배 도착을 음성 안내하고 미처리를 알림. 실제 보관·수령 상태 갱신 금지 |
 | CD-T33 | 로봇·연동 시스템 오류 및 안전 영향 | 발생 시각·대상·유형·상태 기록. 정책에 따른 재시도와 실패 전환, 영향 대상 알림·결과 기록, 위험 작업 중지 또는 대기 |
+| CD-T34 | 다수 로봇의 서로 다른 오염 보고 | 순찰 A→청소 A·B, 순찰 B→청소 A 연계를 추적한다. 각 작업에는 수행 로봇이 최대 한 대다. |
+| CD-T35 | 동일 오염의 동시 보고 | 보고별 EVENT는 남고 대표 이벤트를 공유한다. 요청·수락·진행 중인 청소 작업 수는 대표당 최대 하나다. |
+| CD-T36 | 후보 없음·위험·작업 실패 | 후보 없음은 미배정 요청, 위험은 담당자 전달, 실패 후 재배정은 기존 결과와 연결된 새 작업으로 확인한다. |
+| CD-T37 | 한 수신자의 복수 출처와 한 발신자의 부분 전달 실패 | 로비는 순찰·주차·청소 정보를 함께 활용한다. 한 수신자의 실패가 다른 수신자의 전달 결과를 변경하지 않는다. |
+| CD-T38 | 오래된 보고·통신 단절·중복 수신 | 유효한 최신 안내를 유지하고 중복 작업을 만들지 않는다. 마지막 상태와 대기·실패 사유를 기록해 관련 관리자 또는 요청자에게 알린다. |
 
 ## 10. 구현 단계에서 구체화할 사항
 
@@ -994,6 +1043,7 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | 통신 세부 | 논리 전달 계약은 HomeEndpoint·sendHomeNotification으로 정의했다. 실제 접점 주소·전송 규격·상관키·재시도·중복·로컬 큐·동시 응답 규칙은 구현 단계에서 구체화한다. |
 | 개인정보 | 수집 목적에 따른 보관 기간·삭제 실행 절차·영상/음성 수집 조건을 구체화한다. |
 | 데이터 제약 | 조건부 필수·권한·현재/최근 작업 일치를 데이터 제약과 메서드 검증에 함께 적용한다. |
+| 협업 모델 대조 | 용어표 v3.1의 6개 속성·3개 선택 관계를 반영했다. 수정 ERD.md 공유 후 이름·타입·NULL·FK·다중성을 재대조한다. 중복 판정 기준, 정보 유효 기간의 수치, 재시도 방식은 미정이다. |
 | 처리 이력 | 업무 결과·종료 시각과 전체 상태 변경 이력·재시도 큐·승인 응답 이력을 구분한다. |
 
 ## 부록 A. 정보 클래스·키·책임 요약
@@ -1059,12 +1109,15 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 | TASK.admin_id | ADMIN | 0..1 | 0..* | CD-02 |
 | TASK.complaint_id | COMPLAINT | 0..1 | 0..* | CD-02 |
 | TASK.event_id | EVENT | 0..1 | 0..* | CD-02 |
+| TASK.previous_task_id | TASK | 0..1 | 0..* | CD-02 |
 | TASK.area_id | AREA | 1 | 0..* | CD-02 |
 | EVENT.robot_id | ROBOT | 1 | 0..* | CD-02 |
 | EVENT.area_id | AREA | 1 | 0..* | CD-02 |
+| EVENT.canonical_event_id | EVENT | 0..1 | 0..* | CD-02 |
 | MESSAGE.from_robot_id | ROBOT | 1 | 0..* | CD-02 |
 | MESSAGE.to_robot_id | ROBOT | 1 | 0..* | CD-02 |
 | MESSAGE.task_id | TASK | 0..1 | 0..* | CD-02 |
+| MESSAGE.event_id | EVENT | 0..1 | 0..* | CD-02 |
 | NOTIFICATION.household_id | HOUSEHOLD | 1 | 0..* | CD-03D |
 | NOTIFICATION.via_robot_id | ROBOT | 0..1 | 0..* | CD-03D |
 | NOTIFICATION.source_event_id | EVENT | 0..1 | 0..* | CD-03D |
@@ -1094,4 +1147,4 @@ Platform의 데이터 관리 책임은 포괄적인 `manageData(operation)` 대�
 
 ## 부록 C. 발표용 설명
 
-“공용 로봇 6종과 세대 컴패니언은 ROBOT과 ROBOT_TYPE으로 구분하고 중앙 플랫폼을 통해 협업합니다. ERD의 28개 정보 클래스를 유지하면서 미배정 작업, 민원 처리 결과, 승인 응답, 알림 전달·확인, 재배송 이력에 필요한 컬럼과 관계를 반영했습니다. 출입 승인과 실제 개방, 알림 확인과 차량 이동, 택배 도착과 수령을 구분합니다. 외부 설비는 연동 가능한 환경을 가정하되 실패·미확인도 설계하고, 실제 장비 제어·성능 검증과는 구분합니다. 세대 컴패니언의 13개 기능과 공통 오류 처리는 SRS v0.2를 따르며, 필요한 데이터 보완안은 기존 ERD와 따로 표시했습니다.”
+“공용 로봇 6종과 세대 컴패니언은 ROBOT과 ROBOT_TYPE으로 구분하고 중앙 플랫폼을 통해 협업합니다. ERD의 28개 정보 클래스를 유지하면서 미배정 작업, 민원 처리 결과, 승인 응답, 알림 전달·확인, 재배송 이력에 필요한 컬럼과 관계를 반영했습니다. 출입 승인과 실제 개방, 알림 확인과 차량 이동, 택배 도착과 수령을 구분합니다. 순찰과 청소는 여러 개별 작업을 통해 다대다로 연결되고, 현장 정보는 플랫폼이 수신 로봇별로 전달합니다. 외부 설비는 연동 가능한 환경을 가정하되 실패·미확인도 설계하고, 실제 장비 제어·성능 검증과는 구분합니다. 세대 컴패니언의 13개 기능과 공통 오류 처리는 SRS v0.2를 따르며, 필요한 데이터 보완안은 기존 ERD와 따로 표시했습니다.”
